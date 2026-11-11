@@ -1,3 +1,4 @@
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,12 +10,15 @@ def list_products(
     db: Session,
     include_inactive: bool = False,
 ) -> list[Product]:
-    statement = select(Product).order_by(Product.created_at.desc())
+    statement = select(Product).order_by(
+        Product.created_at.desc(),
+        Product.id.desc(),
+    )
 
     if not include_inactive:
         statement = statement.where(Product.is_active.is_(True))
 
-    return db.scalars(statement).all()
+    return list(db.scalars(statement).all())
 
 
 def get_product(db: Session, product_id: int) -> Product | None:
@@ -27,6 +31,7 @@ def create_product(db: Session, data: ProductCreate) -> Product:
     existing = db.scalar(
         select(Product.id).where(Product.sku == sku)
     )
+
     if existing is not None:
         raise ValueError("A product with this SKU already exists.")
 
@@ -48,6 +53,8 @@ def create_product(db: Session, data: ProductCreate) -> Product:
     except Exception:
         db.rollback()
         raise
+
+
 def update_product(
     db: Session,
     product_id: int,
@@ -62,14 +69,17 @@ def update_product(
 
     if "sku" in changes and changes["sku"] is not None:
         sku = changes["sku"].strip()
+
         duplicate = db.scalar(
             select(Product.id).where(
                 Product.sku == sku,
                 Product.id != product_id,
             )
         )
+
         if duplicate is not None:
             raise ValueError("A product with this SKU already exists.")
+
         changes["sku"] = sku
 
     for field in ("name", "category"):

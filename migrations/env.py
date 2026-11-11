@@ -34,6 +34,7 @@ from app.models.delivery import (
 )
 from app.models.enquiry import Enquiry, EnquiryMessage
 from app.models.staff_invitation import StaffInvitation
+from app.models.user_session import UserSession
 
 
 config = context.config

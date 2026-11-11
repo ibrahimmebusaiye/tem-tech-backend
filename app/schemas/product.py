@@ -1,7 +1,8 @@
+
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ProductCreate(BaseModel):
@@ -16,6 +17,14 @@ class ProductCreate(BaseModel):
         max_digits=12,
         decimal_places=2,
     )
+
+    @field_validator("sku", "name", "category")
+    @classmethod
+    def validate_required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be empty.")
+        return value
 
 
 class ProductUpdate(BaseModel):
@@ -38,6 +47,18 @@ class ProductUpdate(BaseModel):
         decimal_places=2,
     )
 
+    @field_validator("sku", "name", "category")
+    @classmethod
+    def validate_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be empty.")
+
+        return value
+
 
 class ProductResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -52,4 +73,4 @@ class ProductResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
-    engineer_price: Decimal
+    engineer_price: Decimal | None = None

@@ -2,7 +2,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.roles import CUSTOMER
+from app.core.roles import ALL_ROLES, CUSTOMER
 from app.models.role import Role, UserRole
 from app.models.user import User
 from app.schemas.auth import (
@@ -67,11 +67,16 @@ def register_customer(
         raise
 
 
-def authenticate_customer(
+def authenticate_user(
     db: Session,
     login: CustomerLoginRequest,
 ) -> User:
-    """Validate customer credentials and account status."""
+    """
+    Authenticate any valid TEM-TECH account.
+
+    The account's actual roles are loaded from the database.
+    Users cannot select or claim their own roles during login.
+    """
 
     normalized_email = str(login.email).strip().lower()
 
@@ -79,7 +84,7 @@ def authenticate_customer(
         select(User).where(User.email == normalized_email)
     )
 
-    # Return the same error for unknown emails and wrong passwords.
+    # Use the same error for unknown emails and incorrect passwords.
     if user is None or not verify_password(
         login.password,
         user.password_hash,
@@ -94,7 +99,34 @@ def authenticate_customer(
             "Please verify your email address before logging in."
         )
 
-    # Confirm that the account has the customer role.
+    assigned_roles = set(
+        db.scalars(
+            select(Role.name)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .where(UserRole.user_id == user.id)
+        ).all()
+    )
+
+    valid_roles = assigned_roles.intersection(ALL_ROLES)
+
+    if not valid_roles:
+        raise PermissionError(
+            "This account does not have a valid TEM-TECH role."
+        )
+
+    return user
+
+
+def authenticate_customer(
+    db: Session,
+    login: CustomerLoginRequest,
+) -> User:
+    """
+    Backward-compatible customer-only authentication.
+    """
+
+    user = authenticate_user(db, login)
+
     customer_role = db.scalar(
         select(Role).where(Role.name == CUSTOMER)
     )
@@ -117,3 +149,19 @@ def authenticate_customer(
         )
 
     return user
+
+def get_user_roles(
+    db: Session,
+    user_id: int,
+) -> list[str]:
+    """Return the account's assigned, recognized roles."""
+
+    assigned_roles = db.scalars(
+        select(Role.name)
+        .join(UserRole, UserRole.role_id == Role.id)
+        .where(UserRole.user_id == user_id)
+    ).all()
+
+    return sorted(
+        set(assigned_roles).intersection(ALL_ROLES)
+    )

@@ -20,6 +20,7 @@ from app.api.routes.delivery import router as delivery_router
 from app.api.routes.customers import router as customers_router
 from app.api.routes.reports import router as reports_router
 from app.api.routes.enquiries import router as enquiries_router
+from app.api.routes.super_admin import router as super_admin_router
 
 
 @asynccontextmanager
@@ -81,6 +82,7 @@ app.include_router(delivery_router, prefix="/api/v1")
 app.include_router(customers_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")
 app.include_router(enquiries_router, prefix="/api/v1")
+app.include_router(super_admin_router, prefix="/api/v1")
 
 @app.get("/")
 def root():

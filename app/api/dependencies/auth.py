@@ -1,11 +1,14 @@
-
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import (
+    HTTPAuthorizationCredentials,
+    HTTPBearer,
+)
 from jwt.exceptions import InvalidTokenError
 from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.models.user import User
+from app.services.session_service import get_active_user_session
 from app.services.token_service import decode_access_token
 
 
@@ -16,9 +19,6 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
-    """
-    Validate the access token and return the authenticated user.
-    """
 
     authentication_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -31,9 +31,17 @@ def get_current_user(
 
     try:
         payload = decode_access_token(credentials.credentials)
-        user_id = int(payload["sub"])
 
-    except (InvalidTokenError, ValueError, KeyError, TypeError):
+        user_id = int(payload["sub"])
+        session_id = payload["sid"]
+        token_jti = payload["jti"]
+
+    except (
+        InvalidTokenError,
+        ValueError,
+        KeyError,
+        TypeError,
+    ):
         raise authentication_error
 
     user = db.get(User, user_id)
@@ -46,5 +54,15 @@ def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Please verify your email address.",
         )
+
+    active_session = get_active_user_session(
+        db=db,
+        session_id=session_id,
+        token_jti=token_jti,
+        user_id=user_id,
+    )
+
+    if active_session is None:
+        raise authentication_error
 
     return user

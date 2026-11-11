@@ -88,6 +88,7 @@ class CustomerLoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    roles: list[str]
 
 class EmailVerificationRequest(BaseModel):
     email: EmailStr
@@ -111,3 +112,14 @@ class EmailVerificationConfirmRequest(BaseModel):
 class EmailVerificationResponse(BaseModel):
     message: str
 
+
+
+class AuthenticatedUserResponse(BaseModel):
+    id: int
+    first_name: str
+    last_name: str
+    email: EmailStr
+    phone: str | None
+    is_active: bool
+    is_email_verified: bool
+    roles: list[str]
