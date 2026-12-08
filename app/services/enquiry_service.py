@@ -1,5 +1,6 @@
 
-from datetime import datetime, timezone
+import html
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -12,8 +13,9 @@ from app.core.permissions import (
 )
 from app.models.enquiry import Enquiry, EnquiryMessage
 from app.models.user import User
+from app.services.audit_service import record_audit_event
+from app.services.notification_service import create_notification, enqueue_email
 from app.services.permission_service import user_has_permission
-
 
 ENQUIRY_STATUSES = {
     "open",
@@ -43,6 +45,7 @@ def _get_enquiry_detail_data(
             EnquiryMessage.created_at.asc(),
             EnquiryMessage.id.asc(),
         )
+        .limit(200)
     ).all()
 
     return {
@@ -91,6 +94,14 @@ def create_enquiry(
         )
 
         db.add(first_message)
+        record_audit_event(
+            db,
+            actor_user_id=customer.id,
+            action="enquiry.created",
+            entity_type="enquiry",
+            entity_id=enquiry.id,
+            details={"category": category},
+        )
         db.commit()
         db.refresh(enquiry)
 
@@ -254,7 +265,7 @@ def reply_to_enquiry(
                 "You do not have permission to reply to this enquiry."
             )
 
-        enquiry.updated_at = datetime.now(timezone.utc)
+        enquiry.updated_at = datetime.now(UTC)
 
         reply = EnquiryMessage(
             enquiry_id=enquiry.id,
@@ -264,6 +275,57 @@ def reply_to_enquiry(
         )
 
         db.add(reply)
+
+        record_audit_event(
+            db,
+            actor_user_id=current_user.id,
+            action=f"enquiry.{sender_type}_replied",
+            entity_type="enquiry",
+            entity_id=enquiry.id,
+            details={"sender_type": sender_type},
+        )
+
+        if sender_type == "staff":
+            customer = db.get(User, enquiry.customer_id)
+
+            if customer is not None:
+                enquiry_reference = f"Enquiry #{enquiry.id}"
+                safe_reference = html.escape(enquiry_reference)
+
+                create_notification(
+                    db,
+                    customer.id,
+                    "enquiry_reply",
+                    "New support reply",
+                    f"TEM-TECH replied to your enquiry {enquiry_reference}.",
+                    {"enquiry_id": enquiry.id},
+                )
+
+                enqueue_email(
+                    db,
+                    customer.email,
+                    f"TEM-TECH support reply — {enquiry_reference}",
+                    (
+                        f"TEM-TECH replied to your enquiry "
+                        f"{enquiry_reference}. Sign in to view the reply."
+                    ),
+                    (
+                        f"<p>TEM-TECH replied to your enquiry "
+                        f"<strong>{safe_reference}</strong>.</p>"
+                        "<p>Sign in to your account to view the reply.</p>"
+                    ),
+                )
+
+        elif enquiry.assigned_to_id is not None:
+            create_notification(
+                db,
+                enquiry.assigned_to_id,
+                "enquiry_customer_reply",
+                "Customer replied",
+                f"A customer replied to enquiry #{enquiry.id}.",
+                {"enquiry_id": enquiry.id},
+            )
+
         db.commit()
         db.refresh(enquiry)
 
@@ -278,6 +340,7 @@ def update_enquiry_status(
     db: Session,
     enquiry_id: int,
     new_status: str,
+    actor_user_id: int | None = None,
 ) -> Enquiry | None:
     if new_status not in ENQUIRY_STATUSES:
         raise ValueError("Invalid enquiry status.")
@@ -292,8 +355,40 @@ def update_enquiry_status(
         if enquiry is None:
             return None
 
+        previous_status = enquiry.status
         enquiry.status = new_status
-        enquiry.updated_at = datetime.now(timezone.utc)
+        enquiry.updated_at = datetime.now(UTC)
+
+        if actor_user_id is not None:
+            record_audit_event(
+                db,
+                actor_user_id=actor_user_id,
+                action="enquiry.status_changed",
+                entity_type="enquiry",
+                entity_id=enquiry.id,
+                details={
+                    "previous_status": previous_status,
+                    "new_status": new_status,
+                },
+            )
+
+            customer = db.get(User, enquiry.customer_id)
+
+            if customer is not None:
+                create_notification(
+                    db,
+                    customer.id,
+                    "enquiry_status",
+                    "Support enquiry updated",
+                    (
+                        f"Your enquiry #{enquiry.id} is now "
+                        f"{new_status.replace('_', ' ')}."
+                    ),
+                    {
+                        "enquiry_id": enquiry.id,
+                        "status": new_status,
+                    },
+                )
 
         db.commit()
         db.refresh(enquiry)
@@ -309,6 +404,7 @@ def assign_enquiry(
     db: Session,
     enquiry_id: int,
     assigned_to_id: int | None,
+    actor_user_id: int | None = None,
 ) -> Enquiry | None:
     try:
         enquiry = db.scalar(
@@ -337,6 +433,7 @@ def assign_enquiry(
                 assignee.id,
                 ENQUIRY_VIEW,
             )
+
             can_reply = _has_permission(
                 db,
                 assignee.id,
@@ -349,8 +446,32 @@ def assign_enquiry(
                     "to handle enquiries."
                 )
 
+        previous_assignee = enquiry.assigned_to_id
         enquiry.assigned_to_id = assigned_to_id
-        enquiry.updated_at = datetime.now(timezone.utc)
+        enquiry.updated_at = datetime.now(UTC)
+
+        if actor_user_id is not None:
+            record_audit_event(
+                db,
+                actor_user_id=actor_user_id,
+                action="enquiry.assigned",
+                entity_type="enquiry",
+                entity_id=enquiry.id,
+                details={
+                    "previous_assignee_id": previous_assignee,
+                    "assigned_to_id": assigned_to_id,
+                },
+            )
+
+            if assigned_to_id is not None:
+                create_notification(
+                    db,
+                    assigned_to_id,
+                    "enquiry_assigned",
+                    "Enquiry assigned to you",
+                    f"Enquiry #{enquiry.id} has been assigned to you.",
+                    {"enquiry_id": enquiry.id},
+                )
 
         db.commit()
         db.refresh(enquiry)

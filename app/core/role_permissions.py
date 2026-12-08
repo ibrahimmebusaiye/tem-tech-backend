@@ -1,74 +1,55 @@
+
 from app.core import permissions as P
 from app.core import roles as R
 
-
 ROLE_PERMISSIONS = {
     R.CUSTOMER: {
-        P.PRODUCT_VIEW,
-        P.ORDER_CREATE,
-        P.ORDER_VIEW_OWN,
-        P.ORDER_CANCEL,
-        P.ENGINEER_APPLY,
-        P.DELIVERY_VIEW,
-        P.ENQUIRY_CREATE,
-        P.ENQUIRY_VIEW_OWN,
-        P.ENQUIRY_REPLY_OWN,
+        P.PRODUCT_VIEW, P.ORDER_CREATE, P.ORDER_VIEW_OWN, P.ORDER_CANCEL,
+        P.ENGINEER_APPLY, P.DELIVERY_VIEW, P.ENQUIRY_CREATE,
+        P.ENQUIRY_VIEW_OWN, P.ENQUIRY_REPLY_OWN,
+        P.PAYMENT_VIEW_OWN, P.TRANSACTION_VIEW_OWN, P.REPAIR_REQUEST,
+        P.REPAIR_VIEW_OWN, P.NOTIFICATION_VIEW_OWN,
     },
-
     R.ENGINEER: {
-        P.PRODUCT_VIEW,
-        P.ORDER_CREATE,
-        P.ORDER_VIEW_OWN,
-        P.ORDER_CANCEL,
-        P.ENGINEER_APPLY,
-        P.DELIVERY_VIEW,
+        P.PRODUCT_VIEW, P.ORDER_CREATE, P.ORDER_VIEW_OWN, P.ORDER_CANCEL,
+        P.ENGINEER_APPLY, P.DELIVERY_VIEW, P.ENQUIRY_CREATE,
+        P.ENQUIRY_VIEW_OWN, P.ENQUIRY_REPLY_OWN, P.PAYMENT_VIEW_OWN,
+        P.TRANSACTION_VIEW_OWN, P.REPAIR_REQUEST, P.REPAIR_VIEW_OWN,
+        P.NOTIFICATION_VIEW_OWN,
     },
-
     R.STAFF: {
-        P.PRODUCT_VIEW,
-        P.PRODUCT_CREATE,
-        P.PRODUCT_UPDATE,
-        P.ORDER_VIEW_ALL,
-        P.ORDER_UPDATE,
-        P.CUSTOMER_VIEW,
-        P.ENQUIRY_VIEW,
-        P.ENQUIRY_REPLY,
-        P.ENGINEER_REVIEW,
-        P.STAFF_VIEW,
-        P.DELIVERY_VIEW,
+        P.PRODUCT_VIEW, P.PRODUCT_CREATE, P.PRODUCT_UPDATE,
+        P.PRODUCT_PRICE_MANAGE,
+        P.ORDER_VIEW_ALL, P.ORDER_UPDATE, P.CUSTOMER_VIEW,
+        P.ENQUIRY_VIEW, P.ENQUIRY_REPLY, P.ENGINEER_REVIEW,
+        P.STAFF_VIEW, P.DELIVERY_VIEW, P.DELIVERY_VIEW_ALL,
+        P.REPAIR_VIEW, P.CONTACT_VIEW, P.CONTACT_MANAGE,
+        P.NOTIFICATION_VIEW_OWN,
     },
-
     R.MANAGER: {
-        P.PRODUCT_VIEW,
-        P.PRODUCT_CREATE,
-        P.PRODUCT_UPDATE,
-        P.INVENTORY_MANAGE,
-        P.ORDER_VIEW_ALL,
-        P.ORDER_UPDATE,
-        P.CUSTOMER_VIEW,
-        P.CUSTOMER_MANAGE,
-        P.ENGINEER_REVIEW,
-        P.ENGINEER_APPROVE,
-        P.REPORTS_VIEW,
-        P.FINANCE_VIEW,
-        P.ENQUIRY_VIEW,
-        P.ENQUIRY_REPLY,
-        P.STAFF_VIEW,
-        P.DELIVERY_VIEW,
-        P.DELIVERY_MANAGE,
-        P.DELIVERY_APPROVE,
+        P.PRODUCT_VIEW, P.PRODUCT_CREATE, P.PRODUCT_UPDATE,
+        P.PRODUCT_PRICE_MANAGE,
+        P.INVENTORY_MANAGE, P.INVENTORY_COST_VIEW,
+        P.ORDER_VIEW_ALL, P.ORDER_UPDATE, P.CUSTOMER_VIEW,
+        P.CUSTOMER_MANAGE, P.ENGINEER_REVIEW,
+        P.REPORTS_VIEW, P.FINANCE_VIEW, P.SYSTEM_SETTINGS_VIEW,
+        P.ENQUIRY_VIEW, P.ENQUIRY_REPLY, P.STAFF_VIEW,
+        P.DELIVERY_VIEW, P.DELIVERY_VIEW_ALL, P.DELIVERY_MANAGE,
+        P.DELIVERY_APPROVE, P.PAYMENT_VIEW_ALL, P.REPAIR_VIEW,
+        P.REPAIR_MANAGE, P.CONTACT_VIEW, P.CONTACT_MANAGE,
+        P.NOTIFICATION_VIEW_OWN, P.ANALYTICS_VIEW,
     },
-
-    # ADMIN has full business access, but cannot govern privileged accounts.
+    # Admin manages business operations and approvals, but cannot
+    # create/manage staff accounts or govern role/permission assignments.
     R.ADMIN: (
         set(P.ALL_PERMISSIONS)
         - {
             P.PRIVILEGED_ACCOUNT_MANAGE,
+            P.STAFF_MANAGE,
             P.ROLE_MANAGE,
             P.PERMISSION_MANAGE,
         }
     ),
-
-    # SUPER_ADMIN has full business and access-governance authority.
+    # Only Super Admin governs role assignments and permissions.
     R.SUPER_ADMIN: set(P.ALL_PERMISSIONS),
 }

@@ -1,4 +1,7 @@
 
+import html
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -9,7 +12,15 @@ from app.schemas.auth import (
     CustomerLoginRequest,
     CustomerRegisterRequest,
 )
+from app.services.analytics_service import record_server_event
+from app.services.audit_service import record_audit_event
+from app.services.email_verification_service import create_verification_code
+from app.services.notification_service import enqueue_email
 from app.services.security import hash_password, verify_password
+
+# Perform an Argon2 verification for unknown accounts as well, reducing
+# email-enumeration timing differences during login.
+_DUMMY_PASSWORD_HASH = hash_password("TEM-TECH dummy password not used for login 9!Qx")
 
 
 def register_customer(
@@ -56,6 +67,26 @@ def register_customer(
                 role_id=customer_role.id,
             )
         )
+        record_audit_event(
+            db,
+            actor_user_id=user.id,
+            actor_role=CUSTOMER,
+            action="account.registered",
+            entity_type="user",
+            entity_id=user.id,
+            details={"assigned_role": CUSTOMER},
+        )
+        record_server_event(db, "registration_completed", "/register", user_id=user.id)
+        verification_code = create_verification_code(db, user)
+        safe_code = html.escape(verification_code)
+        enqueue_email(
+            db,
+            user.email,
+            "Verify your TEM-TECH account",
+            f"Your TEM-TECH email verification code is {verification_code}. It expires in 5 minutes.",
+            f"<p>Welcome to TEM-TECH Communication.</p><p>Your email verification code is <strong>{safe_code}</strong>.</p><p>This code expires in 5 minutes.</p>",
+        )
+        user.verification_email_sent_at = datetime.now(UTC)
 
         db.commit()
         db.refresh(user)
@@ -85,10 +116,11 @@ def authenticate_user(
     )
 
     # Use the same error for unknown emails and incorrect passwords.
-    if user is None or not verify_password(
-        login.password,
-        user.password_hash,
-    ):
+    if user is None:
+        verify_password(login.password, _DUMMY_PASSWORD_HASH)
+        raise ValueError("Invalid email or password.")
+
+    if not verify_password(login.password, user.password_hash):
         raise ValueError("Invalid email or password.")
 
     if not user.is_active:

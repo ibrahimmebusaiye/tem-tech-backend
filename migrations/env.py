@@ -8,34 +8,6 @@ from sqlalchemy.engine import URL
 
 from app.core.config import settings
 from app.database.session import Base
-from app.models.user import User
-from app.models.role import Role, UserRole
-from app.models.permission import Permission, RolePermission
-from app.models.email_verification import EmailVerification
-
-
-from app.models.engineer_application import (
-    EngineerApplication,
-    EngineerApplicationEvidence,
-    EngineerApplicationReview,
-)
-from app.models.product import Product
-from app.models.inventory_batch import InventoryBatch
-from app.models.order import Order, OrderItem, OrderItemBatchAllocation
-from app.models.inventory_reservation import InventoryReservation
-from app.models.system_setting import SystemSetting
-from app.models.delivery import (
-    DispatchLocation,
-    DeliveryZone,
-    PickupPoint,
-    DeliveryQuote,
-    OrderDelivery,
-    DeliveryTrackingEvent,
-)
-from app.models.enquiry import Enquiry, EnquiryMessage
-from app.models.staff_invitation import StaffInvitation
-from app.models.user_session import UserSession
-
 
 config = context.config
 
@@ -51,7 +23,7 @@ target_metadata = Base.metadata
 database_url = URL.create(
     drivername="postgresql+psycopg",
     username=settings.DB_USER,
-    password=settings.DB_PASSWORD,
+    password=settings.DB_PASSWORD.get_secret_value(),
     host=settings.DB_HOST,
     port=settings.DB_PORT,
     database=settings.DB_NAME,

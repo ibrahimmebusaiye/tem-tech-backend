@@ -1,15 +1,17 @@
 
-import pytest
+from uuid import uuid4
 
+import pytest
 from sqlalchemy import select
 
+from app.core.roles import CUSTOMER
 from app.database.session import SessionLocal
 from app.models.role import Role, UserRole
+from app.models.user import User
 from app.services.permission_service import (
     get_user_permissions,
     user_has_permission,
 )
-from app.core.roles import CUSTOMER
 
 
 @pytest.fixture
@@ -24,18 +26,26 @@ def db():
 
 @pytest.fixture
 def customer_user_id(db):
-    """Find an existing customer account without modifying the database."""
-
-    user_id = db.scalar(
-        select(UserRole.user_id)
-        .join(Role, Role.id == UserRole.role_id)
-        .where(Role.name == CUSTOMER)
-        .limit(1)
+    role = db.scalar(
+        select(Role).where(Role.name == CUSTOMER)
     )
+    assert role is not None
 
-    assert user_id is not None, "No customer account found in the database."
+    user = User(
+        first_name="Test",
+        last_name="Customer",
+        email=f"permission-test-{uuid4().hex}@example.com",
+        password_hash="test-password-hash",
+        is_active=True,
+        is_email_verified=True,
+    )
+    db.add(user)
+    db.flush()
 
-    return user_id
+    db.add(UserRole(user_id=user.id, role_id=role.id))
+    db.flush()
+
+    return user.id
 
 
 def test_customer_can_view_products(db, customer_user_id):

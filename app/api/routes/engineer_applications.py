@@ -1,3 +1,6 @@
+import mimetypes
+from pathlib import Path
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -8,12 +11,13 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import FileResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import get_current_user
 from app.api.dependencies.permissions import require_permission
-from app.core.permissions import ENGINEER_REVIEW, ENGINEER_APPROVE
+from app.core.permissions import ENGINEER_APPROVE, ENGINEER_REVIEW, ENGINEER_SUSPEND
 from app.database.session import get_db
 from app.models.engineer_application import (
     EngineerApplicationEvidence,
@@ -24,25 +28,25 @@ from app.schemas.engineer_application import (
     EngineerApplicationCreate,
     EngineerApplicationDecisionCreate,
     EngineerApplicationDecisionResponse,
-    EngineerApplicationEvidenceResponse,
     EngineerApplicationResponse,
     EngineerApplicationReviewCreate,
     EngineerApplicationReviewDetailResponse,
-    EngineerApplicationReviewResponse,
+    EngineerApplicationSuspendRequest,
 )
+from app.services.audit_service import record_audit_event
 from app.services.engineer_application_service import (
     decide_engineer_application,
     get_engineer_application_for_review,
     list_engineer_applications_for_review,
     start_engineer_application_review,
     submit_engineer_application,
+    suspend_engineer_application,
 )
 from app.services.private_file_storage import (
     PRIVATE_UPLOAD_ROOT,
     store_evidence_upload,
     store_image_upload,
 )
-
 
 router = APIRouter(
     prefix="/engineer-applications",
@@ -55,6 +59,7 @@ VALID_REVIEW_STATUSES = {
     "under_review",
     "approved",
     "rejected",
+    "suspended",
 }
 
 
@@ -195,6 +200,8 @@ def list_applications_for_review(
         default=None,
         alias="status",
     ),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     current_user: User = Depends(require_permission(ENGINEER_REVIEW)),
     db: Session = Depends(get_db),
 ):
@@ -210,6 +217,8 @@ def list_applications_for_review(
     return list_engineer_applications_for_review(
         db=db,
         status_filter=application_status,
+        skip=skip,
+        limit=limit,
     )
 
 
@@ -349,3 +358,93 @@ def decide_application(
             status_code=status_code,
             detail=message,
         ) from exc
+
+
+def _private_file_response(db: Session, actor: User, application, storage_path: str, filename: str, media_type: str):
+    root = PRIVATE_UPLOAD_ROOT.resolve()
+    target = (root / storage_path).resolve()
+    if not target.is_relative_to(root) or not target.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Private file not found.")
+    record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        action="engineer_application.private_file_downloaded",
+        entity_type="engineer_application",
+        entity_id=application.id,
+        details={"file_name": filename},
+    )
+    db.commit()
+    return FileResponse(
+        path=target,
+        media_type=media_type,
+        filename=filename,
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/review/{application_id}/files/selfie")
+def download_application_selfie(
+    application_id: int,
+    current_user: User = Depends(require_permission(ENGINEER_REVIEW)),
+    db: Session = Depends(get_db),
+):
+    application = get_engineer_application_for_review(db, application_id)
+    if application is None:
+        raise HTTPException(status_code=404, detail="Engineer application not found.")
+    if not application.selfie_path:
+        raise HTTPException(status_code=404, detail="Selfie file not found.")
+    media_type = mimetypes.guess_type(application.selfie_path)[0] or "application/octet-stream"
+    suffix = Path(application.selfie_path).suffix.lower() or ".bin"
+    return _private_file_response(db, current_user, application, application.selfie_path, f"engineer-selfie{suffix}", media_type)
+
+
+@router.get("/review/{application_id}/files/business-logo")
+def download_application_business_logo(
+    application_id: int,
+    current_user: User = Depends(require_permission(ENGINEER_REVIEW)),
+    db: Session = Depends(get_db),
+):
+    application = get_engineer_application_for_review(db, application_id)
+    if application is None:
+        raise HTTPException(status_code=404, detail="Engineer application not found.")
+    if not application.business_logo_path:
+        raise HTTPException(status_code=404, detail="Business logo not found.")
+    media_type = mimetypes.guess_type(application.business_logo_path)[0] or "application/octet-stream"
+    suffix = Path(application.business_logo_path).suffix.lower() or ".bin"
+    return _private_file_response(db, current_user, application, application.business_logo_path, f"engineer-business-logo{suffix}", media_type)
+
+
+@router.get("/review/{application_id}/files/evidence/{evidence_id}")
+def download_application_evidence(
+    application_id: int,
+    evidence_id: int,
+    current_user: User = Depends(require_permission(ENGINEER_REVIEW)),
+    db: Session = Depends(get_db),
+):
+    application = get_engineer_application_for_review(db, application_id)
+    if application is None:
+        raise HTTPException(status_code=404, detail="Engineer application not found.")
+    evidence = db.query(EngineerApplicationEvidence).filter(
+        EngineerApplicationEvidence.id == evidence_id,
+        EngineerApplicationEvidence.application_id == application_id,
+    ).one_or_none()
+    if evidence is None:
+        raise HTTPException(status_code=404, detail="Evidence file not found.")
+    safe_name = Path(evidence.original_filename.replace("\\", "/")).name[:180] or "engineer-evidence"
+    return _private_file_response(db, current_user, application, evidence.storage_path, safe_name, evidence.content_type)
+
+
+@router.post("/review/{application_id}/suspend", response_model=EngineerApplicationDecisionResponse)
+def suspend_engineer(
+    application_id: int,
+    payload: EngineerApplicationSuspendRequest,
+    current_user: User = Depends(require_permission(ENGINEER_SUSPEND)),
+    db: Session = Depends(get_db),
+):
+    try:
+        application = suspend_engineer_application(db, application_id, current_user, payload.reason)
+        return {"id": application.id, "status": application.status, "decision_at": application.decision_at, "decision_by": application.decision_by}
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

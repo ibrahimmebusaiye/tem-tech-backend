@@ -1,16 +1,17 @@
 
-import pytest
+from uuid import uuid4
 
+import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.api.dependencies.auth import get_current_user
 from app.api.dependencies.permissions import require_permission
+from app.core.roles import CUSTOMER
 from app.database.session import SessionLocal, get_db
 from app.models.role import Role, UserRole
 from app.models.user import User
-from app.core.roles import CUSTOMER
 
 
 @pytest.fixture
@@ -25,14 +26,26 @@ def db():
 
 @pytest.fixture
 def customer_user(db):
-    return db.scalar(
-        select(User)
-        .join(UserRole, UserRole.user_id == User.id)
-        .join(Role, Role.id == UserRole.role_id)
-        .where(Role.name == CUSTOMER)
-        .limit(1)
+    role = db.scalar(
+        select(Role).where(Role.name == CUSTOMER)
     )
+    assert role is not None
 
+    user = User(
+        first_name="Test",
+        last_name="Customer",
+        email=f"permission-api-{uuid4().hex}@example.com",
+        password_hash="test-password-hash",
+        is_active=True,
+        is_email_verified=True,
+    )
+    db.add(user)
+    db.flush()
+
+    db.add(UserRole(user_id=user.id, role_id=role.id))
+    db.flush()
+
+    return user
 
 @pytest.fixture
 def client(db, customer_user):

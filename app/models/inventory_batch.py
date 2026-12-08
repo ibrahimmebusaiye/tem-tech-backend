@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, func
+from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.session import Base
@@ -9,6 +9,15 @@ from app.database.session import Base
 
 class InventoryBatch(Base):
     __tablename__ = "inventory_batches"
+
+    __table_args__ = (
+        Index(
+            "ix_inventory_batches_product_received",
+            "product_id",
+            "received_at",
+            "id",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
 

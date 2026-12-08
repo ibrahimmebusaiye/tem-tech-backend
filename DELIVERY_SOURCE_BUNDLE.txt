@@ -1,0 +1,3358 @@
+﻿ TEM-TECH DELIVERY SOURCE CODE 
+
+==========================================================================================
+FILE: app\api\routes\delivery.py
+==========================================================================================
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
+
+from app.api.dependencies.permissions import require_permission
+from app.core.config import settings
+from app.core.permissions import (
+    DELIVERY_APPROVE,
+    DELIVERY_MANAGE,
+    DELIVERY_VIEW,
+    DELIVERY_VIEW_ALL,
+)
+from app.database.session import get_db
+from app.models.user import User
+from app.schemas.delivery import (
+    CustomerDeliveryQuoteResponse,
+    DeliveryQuoteCreate,
+    DeliveryQuoteResponse,
+    DeliveryZoneCreate,
+    DeliveryZoneResponse,
+    DeliveryZoneUpdate,
+    DispatchLocationCreate,
+    DispatchLocationResponse,
+    ManualDeliveryQuoteSet,
+    PickupPointApproval,
+    PickupPointCreate,
+    PickupPointResponse,
+    DeliveryCityCreate,
+    DeliveryCityResponse,
+    DeliveryCityUpdate,
+    PickupPointUpdate,
+)
+from app.schemas.delivery_tracking import (
+    DeliveryTrackingEventCreate,
+    DeliveryTrackingResponse,
+)
+from app.services.delivery_quote_service import (
+    create_delivery_quote,
+    get_customer_delivery_quote,
+    list_pending_manual_delivery_quotes,
+    set_manual_delivery_quote,
+)
+from app.services.delivery_service import (
+    approve_pickup_point,
+    create_delivery_zone,
+    create_dispatch_location,
+    create_pickup_point,
+    get_available_pickup_points,
+    get_delivery_zone,
+    list_delivery_zones,
+    list_dispatch_locations,
+    list_pickup_points,
+    update_delivery_zone,
+    update_pickup_point,
+    create_delivery_city,
+    list_delivery_cities,
+    list_delivery_lgas,
+    update_delivery_city,
+)
+from app.services.delivery_tracking_service import (
+    add_delivery_tracking_event,
+    get_order_tracking,
+    get_public_tracking,
+)
+from app.services.permission_service import user_has_permission
+
+router = APIRouter(
+    prefix="/delivery",
+    tags=["Delivery"],
+)
+
+
+# ============================================================
+# DELIVERY CITIES
+# ============================================================
+
+@router.get("/locations/cities")
+def get_delivery_cities(
+    state: str | None = None,
+    lga: str | None = None,
+    db: Session = Depends(get_db),
+):
+    return list_delivery_cities(
+        db,
+        state=state,
+        lga=lga,
+    )
+
+@router.get("/locations/lgas", response_model=list[str])
+def get_delivery_lgas(
+    state: str,
+    db: Session = Depends(get_db),
+):
+    return list_delivery_lgas(
+        db=db,
+        state=state,
+    )
+
+
+@router.get(
+    "/admin/locations/cities",
+    response_model=list[DeliveryCityResponse],
+)
+def get_admin_delivery_cities(
+    state: str | None = None,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    """
+    Admin list of all cities, including inactive cities.
+    """
+    return list_delivery_cities(
+        db=db,
+        state=state,
+        include_inactive=True,
+    )
+
+
+@router.post(
+    "/admin/locations/cities",
+    response_model=DeliveryCityResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_delivery_city_endpoint(
+    payload: DeliveryCityCreate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        return create_delivery_city(db, payload)
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch(
+    "/admin/locations/cities/{city_id}",
+    response_model=DeliveryCityResponse,
+)
+def update_delivery_city_endpoint(
+    city_id: int,
+    payload: DeliveryCityUpdate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        city = update_delivery_city(
+            db=db,
+            city_id=city_id,
+            data=payload,
+        )
+
+        if city is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Delivery city not found.",
+            )
+
+        return city
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+# ============================================================
+# DISPATCH LOCATIONS
+# ============================================================
+
+@router.get(
+    "/dispatch-locations",
+    response_model=list[DispatchLocationResponse],
+)
+def get_dispatch_locations(
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    return list_dispatch_locations(
+        db=db,
+        include_inactive=True,
+    )
+
+
+@router.post(
+    "/dispatch-locations",
+    response_model=DispatchLocationResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_dispatch_location_endpoint(
+    payload: DispatchLocationCreate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        return create_dispatch_location(db, payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+# ============================================================
+# DELIVERY ZONES
+# ============================================================
+
+@router.get(
+    "/zones",
+    response_model=list[DeliveryZoneResponse],
+)
+def get_delivery_zones(
+    current_user: User = Depends(
+        require_permission(DELIVERY_VIEW)
+    ),
+    db: Session = Depends(get_db),
+):
+    return list_delivery_zones(
+        db=db,
+        include_inactive=False,
+    )
+
+
+@router.get(
+    "/zones/{zone_id}",
+    response_model=DeliveryZoneResponse,
+)
+def get_delivery_zone_detail(
+    zone_id: int,
+    current_user: User = Depends(
+        require_permission(DELIVERY_VIEW)
+    ),
+    db: Session = Depends(get_db),
+):
+    zone = get_delivery_zone(db, zone_id)
+
+    if zone is None or not zone.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Delivery zone not found.",
+        )
+
+    return zone
+
+
+@router.get(
+    "/admin/zones",
+    response_model=list[DeliveryZoneResponse],
+)
+def get_all_delivery_zones(
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    return list_delivery_zones(
+        db=db,
+        include_inactive=True,
+    )
+
+
+@router.post(
+    "/zones",
+    response_model=DeliveryZoneResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_delivery_zone_endpoint(
+    payload: DeliveryZoneCreate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        return create_delivery_zone(db, payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch(
+    "/zones/{zone_id}",
+    response_model=DeliveryZoneResponse,
+)
+def update_delivery_zone_endpoint(
+    zone_id: int,
+    payload: DeliveryZoneUpdate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        zone = update_delivery_zone(
+            db=db,
+            zone_id=zone_id,
+            data=payload,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    if zone is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Delivery zone not found.",
+        )
+
+    return zone
+
+
+# ============================================================
+# CUSTOMER-FACING PICKUP POINTS
+# ============================================================
+
+@router.get(
+    "/pickup-points",
+    response_model=list[PickupPointResponse],
+)
+def get_public_pickup_points(
+    zone_id: int | None = None,
+    current_user: User = Depends(
+        require_permission(DELIVERY_VIEW)
+    ),
+    db: Session = Depends(get_db),
+):
+    return list_pickup_points(
+        db=db,
+        include_unapproved=False,
+        zone_id=zone_id,
+    )
+
+
+@router.get(
+    "/zones/{zone_id}/pickup-points",
+    response_model=list[PickupPointResponse],
+)
+def get_zone_pickup_points(
+    zone_id: int,
+    current_user: User = Depends(
+        require_permission(DELIVERY_VIEW)
+    ),
+    db: Session = Depends(get_db),
+):
+    zone = get_delivery_zone(db, zone_id)
+
+    if zone is None or not zone.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Delivery zone not found.",
+        )
+
+    if zone.delivery_method != "park_to_park":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This delivery zone does not use park-to-park delivery.",
+        )
+
+    return get_available_pickup_points(
+        db=db,
+        zone_id=zone_id,
+    )
+
+
+# ============================================================
+# PICKUP POINT ADMINISTRATION
+# ============================================================
+
+@router.get(
+    "/admin/pickup-points",
+    response_model=list[PickupPointResponse],
+)
+def get_all_pickup_points(
+    zone_id: int | None = None,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    return list_pickup_points(
+        db=db,
+        include_unapproved=True,
+        zone_id=zone_id,
+    )
+
+
+@router.post(
+    "/pickup-points",
+    response_model=PickupPointResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_pickup_point_endpoint(
+    payload: PickupPointCreate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        return create_pickup_point(db, payload)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch(
+    "/pickup-points/{pickup_point_id}",
+    response_model=PickupPointResponse,
+)
+def update_pickup_point_endpoint(
+    pickup_point_id: int,
+    payload: PickupPointUpdate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        pickup_point = update_pickup_point(
+            db=db,
+            pickup_point_id=pickup_point_id,
+            data=payload,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    if pickup_point is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pickup point not found.",
+        )
+
+    return pickup_point
+
+
+@router.patch(
+    "/pickup-points/{pickup_point_id}/approval",
+    response_model=PickupPointResponse,
+)
+def approve_or_reject_pickup_point_endpoint(
+    pickup_point_id: int,
+    payload: PickupPointApproval,
+    current_user: User = Depends(
+        require_permission(DELIVERY_APPROVE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        pickup_point = approve_pickup_point(
+            db=db,
+            pickup_point_id=pickup_point_id,
+            approved=payload.approved,
+            acting_user_id=current_user.id,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    if pickup_point is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Pickup point not found.",
+        )
+
+    return pickup_point
+
+@router.get(
+    "/pickup-points/nearest",
+    response_model=list[PickupPointResponse],
+)
+def get_nearest_pickup_points_endpoint(
+    zone_id: int,
+    state: str,
+    city: str,
+    lga: str | None = None,
+    current_user: User = Depends(
+        require_permission(DELIVERY_VIEW)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        return get_nearest_pickup_points(
+            db=db,
+            zone_id=zone_id,
+            state=state,
+            city=city,
+            lga=lga,
+            limit=3,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+
+# ============================================================
+# CUSTOMER DELIVERY QUOTATIONS
+# ============================================================
+
+@router.post(
+    "/quotes",
+    response_model=CustomerDeliveryQuoteResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_delivery_quote_endpoint(
+    payload: DeliveryQuoteCreate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_VIEW)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        # Road distance is deliberately not accepted from
+        # the customer or frontend.
+        return create_delivery_quote(
+            db=db,
+            customer_id=current_user.id,
+            data=payload,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get(
+    "/quotes/{quote_id}",
+    response_model=CustomerDeliveryQuoteResponse,
+)
+def get_delivery_quote_endpoint(
+    quote_id: int,
+    current_user: User = Depends(
+        require_permission(DELIVERY_VIEW)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        return get_customer_delivery_quote(
+            db=db,
+            quote_id=quote_id,
+            customer_id=current_user.id,
+        )
+    except ValueError as exc:
+        message = str(exc)
+
+        error_status = (
+            status.HTTP_404_NOT_FOUND
+            if message == "Delivery quote not found."
+            else status.HTTP_409_CONFLICT
+        )
+
+        raise HTTPException(
+            status_code=error_status,
+            detail=message,
+        ) from exc
+
+
+# ============================================================
+# MANUAL DELIVERY QUOTATIONS
+# Manager access only.
+# ============================================================
+
+@router.get(
+    "/admin/quotes/pending",
+    response_model=list[DeliveryQuoteResponse],
+)
+def get_pending_manual_delivery_quotes_endpoint(
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    return list_pending_manual_delivery_quotes(db)
+
+
+@router.patch(
+    "/admin/quotes/{quote_id}/manual-price",
+    response_model=DeliveryQuoteResponse,
+)
+def set_manual_delivery_price_endpoint(
+    quote_id: int,
+    payload: ManualDeliveryQuoteSet,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        return set_manual_delivery_quote(
+            db=db,
+            quote_id=quote_id,
+            acting_user_id=current_user.id,
+            data=payload,
+        )
+    except ValueError as exc:
+        message = str(exc)
+
+        error_status = (
+            status.HTTP_404_NOT_FOUND
+            if message == "Delivery quote not found."
+            else status.HTTP_409_CONFLICT
+        )
+
+        raise HTTPException(
+            status_code=error_status,
+            detail=message,
+        ) from exc
+
+
+@router.get("/tracking/{tracking_reference}", response_model=DeliveryTrackingResponse)
+async def public_delivery_tracking(tracking_reference: str, request: Request, db: Session = Depends(get_db)):
+    redis_client = getattr(request.app.state, "redis", None)
+    if redis_client is not None:
+        ip = request.client.host if request.client else "unknown"
+        try:
+            key = f"temtech:tracking-rate:{ip}"
+            count = await redis_client.incr(key)
+            if count == 1:
+                await redis_client.expire(key, 60)
+            if count > 60:
+                raise HTTPException(status_code=429, detail="Too many tracking lookups. Please try again later.")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            if settings.AUTH_RATE_LIMIT_FAIL_CLOSED:
+                raise HTTPException(status_code=503, detail="Tracking is temporarily unavailable.") from exc
+    if len(tracking_reference) < 19 or len(tracking_reference) > 60:
+        raise HTTPException(status_code=404, detail="Tracking reference not found.")
+    result = get_public_tracking(db, tracking_reference)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Tracking reference not found.")
+    return result
+
+
+@router.get("/orders/{order_id}/tracking", response_model=DeliveryTrackingResponse)
+def order_delivery_tracking(order_id: int, current_user: User = Depends(require_permission(DELIVERY_VIEW)), db: Session = Depends(get_db)):
+    can_view_all = user_has_permission(db, current_user.id, DELIVERY_VIEW_ALL)
+    result = get_order_tracking(db, order_id, current_user.id, can_view_all)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Delivery tracking not found.")
+    return result
+
+
+@router.post("/orders/{order_id}/tracking-events", response_model=DeliveryTrackingResponse)
+def create_delivery_tracking_event(order_id: int, payload: DeliveryTrackingEventCreate, current_user: User = Depends(require_permission(DELIVERY_MANAGE)), db: Session = Depends(get_db)):
+    try:
+        return add_delivery_tracking_event(db, order_id, current_user.id, payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+==========================================================================================
+FILE: app\models\delivery.py
+==========================================================================================
+
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.session import Base
+
+
+class DispatchLocation(Base):
+    """TEM-TECH branches approved to dispatch online orders."""
+
+    __tablename__ = "dispatch_locations"
+
+    __table_args__ = (
+        CheckConstraint(
+            "(latitude IS NULL AND longitude IS NULL) OR "
+            "(latitude IS NOT NULL AND longitude IS NOT NULL)",
+            name="ck_dispatch_locations_coordinate_pair",
+        ),
+        Index(
+            "uq_dispatch_locations_single_default",
+            "is_default",
+            unique=True,
+            postgresql_where=text("is_default = true"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    address_line: Mapped[str] = mapped_column(String(255), nullable=False)
+    city: Mapped[str] = mapped_column(String(100), nullable=False)
+    state: Mapped[str] = mapped_column(String(100), nullable=False)
+    country: Mapped[str] = mapped_column(
+        String(100), default="Nigeria", server_default="Nigeria"
+    )
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    is_default: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class DeliveryZone(Base):
+    """Configured delivery areas and their delivery rules."""
+
+    __tablename__ = "delivery_zones"
+
+    __table_args__ = (
+        CheckConstraint(
+            "delivery_method IN ('home_delivery', 'park_to_park')",
+            name="ck_delivery_zones_delivery_method",
+        ),
+        CheckConstraint(
+            "default_pricing_method IN "
+            "('distance_based', 'fixed_rate', 'manual_quote')",
+            name="ck_delivery_zones_pricing_method",
+        ),
+        Index(
+            "ix_delivery_zones_destination",
+            "country",
+            "state",
+            "lga",
+            "city",
+            "is_active",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(60), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    delivery_method: Mapped[str] = mapped_column(String(30), nullable=False)
+    default_pricing_method: Mapped[str] = mapped_column(
+        String(30),
+        default="distance_based",
+        server_default="distance_based",
+    )
+    country: Mapped[str] = mapped_column(
+        String(100), default="Nigeria", server_default="Nigeria"
+    )
+    state: Mapped[str] = mapped_column(String(100), nullable=False)
+    lga: Mapped[str | None] = mapped_column(String(100))
+    city: Mapped[str] = mapped_column(String(100), nullable=False)
+    area: Mapped[str | None] = mapped_column(String(150))
+    notes: Mapped[str | None] = mapped_column(Text)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true"
+    )
+    fixed_fee: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
+    base_fee: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
+    per_km_fee: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
+    minimum_fee: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 2), nullable=True
+    )
+    currency: Mapped[str] = mapped_column(
+        String(3), default="NGN", server_default="NGN"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class PickupPoint(Base):
+    """A transport park approved by TEM-TECH."""
+
+    __tablename__ = "pickup_points"
+
+    __table_args__ = (
+        CheckConstraint(
+            "(latitude IS NULL AND longitude IS NULL) OR "
+            "(latitude IS NOT NULL AND longitude IS NOT NULL)",
+            name="ck_pickup_points_coordinate_pair",
+        ),
+        Index(
+            "ix_pickup_points_zone_approval",
+            "delivery_zone_id",
+            "is_approved",
+            "is_active",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(60), unique=True, nullable=False)
+    delivery_zone_id: Mapped[int] = mapped_column(
+        ForeignKey("delivery_zones.id"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    operator_name: Mapped[str | None] = mapped_column(String(180))
+    address_line: Mapped[str] = mapped_column(String(255), nullable=False)
+    area: Mapped[str | None] = mapped_column(String(150))
+    city: Mapped[str] = mapped_column(String(100), nullable=False)
+    lga: Mapped[str | None] = mapped_column(String(100))
+    state: Mapped[str] = mapped_column(String(100), nullable=False)
+    country: Mapped[str] = mapped_column(
+        String(100), default="Nigeria", server_default="Nigeria"
+    )
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    google_place_id: Mapped[str | None] = mapped_column(String(255))
+    contact_phone: Mapped[str | None] = mapped_column(String(30))
+    is_approved: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    approved_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class DeliveryQuote(Base):
+    """A delivery price calculated by the backend or approved by staff."""
+
+    __tablename__ = "delivery_quotes"
+
+    __table_args__ = (
+        CheckConstraint(
+            "delivery_method IN ('home_delivery', 'park_to_park')",
+            name="ck_delivery_quotes_delivery_method",
+        ),
+        CheckConstraint(
+            "pricing_method IN "
+            "('distance_based', 'fixed_rate', 'manual_quote')",
+            name="ck_delivery_quotes_pricing_method",
+        ),
+        CheckConstraint(
+            "status IN ('draft', 'manual_review', 'quoted', "
+            "'expired', 'used', 'cancelled')",
+            name="ck_delivery_quotes_status",
+        ),
+        CheckConstraint(
+            "delivery_fee IS NULL OR delivery_fee >= 0",
+            name="ck_delivery_quotes_fee_nonnegative",
+        ),
+        CheckConstraint(
+            "status NOT IN ('quoted', 'used') OR delivery_fee IS NOT NULL",
+            name="ck_delivery_quotes_fee_required",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    quote_number: Mapped[str] = mapped_column(
+        String(50), unique=True, nullable=False
+    )
+    customer_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"), nullable=False, index=True
+    )
+    dispatch_location_id: Mapped[int] = mapped_column(
+        ForeignKey("dispatch_locations.id"), nullable=False
+    )
+    delivery_zone_id: Mapped[int | None] = mapped_column(
+        ForeignKey("delivery_zones.id")
+    )
+    pickup_point_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pickup_points.id")
+    )
+
+    dispatch_location_name: Mapped[str] = mapped_column(
+        String(150), nullable=False
+    )
+    dispatch_address_line: Mapped[str] = mapped_column(
+        String(255), nullable=False
+    )
+    dispatch_city: Mapped[str] = mapped_column(String(100), nullable=False)
+    dispatch_state: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    pickup_point_name: Mapped[str | None] = mapped_column(String(180))
+    pickup_point_address: Mapped[str | None] = mapped_column(String(255))
+    pickup_point_city: Mapped[str | None] = mapped_column(String(100))
+    pickup_point_state: Mapped[str | None] = mapped_column(String(100))
+
+    delivery_method: Mapped[str] = mapped_column(String(30), nullable=False)
+    pricing_method: Mapped[str] = mapped_column(String(30), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(30), default="draft", server_default="draft"
+    )
+
+    recipient_name: Mapped[str] = mapped_column(String(180), nullable=False)
+    recipient_phone: Mapped[str] = mapped_column(String(30), nullable=False)
+    address_line: Mapped[str] = mapped_column(String(255), nullable=False)
+    area: Mapped[str | None] = mapped_column(String(150))
+    city: Mapped[str] = mapped_column(String(100), nullable=False)
+    lga: Mapped[str | None] = mapped_column(String(100))
+    state: Mapped[str] = mapped_column(String(100), nullable=False)
+    country: Mapped[str] = mapped_column(
+        String(100), default="Nigeria", server_default="Nigeria"
+    )
+    delivery_instructions: Mapped[str | None] = mapped_column(Text)
+
+    destination_latitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    destination_longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    route_distance_km: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    delivery_fee: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(
+        String(3), default="NGN", server_default="NGN"
+    )
+
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    quoted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    internal_note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class OrderDelivery(Base):
+    """Delivery details and fee preserved against an order."""
+
+    __tablename__ = "order_deliveries"
+
+    __table_args__ = (
+        CheckConstraint(
+            "delivery_method IN ('home_delivery', 'park_to_park')",
+            name="ck_order_deliveries_delivery_method",
+        ),
+        CheckConstraint(
+            "pricing_method IN "
+            "('distance_based', 'fixed_rate', 'manual_quote')",
+            name="ck_order_deliveries_pricing_method",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'preparing', 'ready_for_dispatch', "
+            "'dispatched', 'in_transit', 'arrived_at_pickup_point', "
+            "'delivered', 'failed', 'returned', 'cancelled')",
+            name="ck_order_deliveries_status",
+        ),
+        CheckConstraint(
+            "delivery_fee >= 0",
+            name="ck_order_deliveries_fee_nonnegative",
+        ),
+        UniqueConstraint(
+            "delivery_quote_id",
+            name="uq_order_deliveries_delivery_quote",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("orders.id"), unique=True, nullable=False, index=True
+    )
+    delivery_quote_id: Mapped[int | None] = mapped_column(
+        ForeignKey("delivery_quotes.id")
+    )
+    dispatch_location_id: Mapped[int] = mapped_column(
+        ForeignKey("dispatch_locations.id"), nullable=False
+    )
+    delivery_zone_id: Mapped[int | None] = mapped_column(
+        ForeignKey("delivery_zones.id")
+    )
+    pickup_point_id: Mapped[int | None] = mapped_column(
+        ForeignKey("pickup_points.id")
+    )
+
+    dispatch_location_name: Mapped[str] = mapped_column(
+        String(150), nullable=False
+    )
+    dispatch_address_line: Mapped[str] = mapped_column(
+        String(255), nullable=False
+    )
+    dispatch_city: Mapped[str] = mapped_column(String(100), nullable=False)
+    dispatch_state: Mapped[str] = mapped_column(String(100), nullable=False)
+
+    pickup_point_name: Mapped[str | None] = mapped_column(String(180))
+    pickup_point_address: Mapped[str | None] = mapped_column(String(255))
+    pickup_point_city: Mapped[str | None] = mapped_column(String(100))
+    pickup_point_state: Mapped[str | None] = mapped_column(String(100))
+
+    delivery_method: Mapped[str] = mapped_column(String(30), nullable=False)
+    pricing_method: Mapped[str] = mapped_column(String(30), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(40), default="pending", server_default="pending"
+    )
+
+    recipient_name: Mapped[str] = mapped_column(String(180), nullable=False)
+    recipient_phone: Mapped[str] = mapped_column(String(30), nullable=False)
+    address_line: Mapped[str] = mapped_column(String(255), nullable=False)
+    area: Mapped[str | None] = mapped_column(String(150))
+    city: Mapped[str] = mapped_column(String(100), nullable=False)
+    lga: Mapped[str | None] = mapped_column(String(100))
+    state: Mapped[str] = mapped_column(String(100), nullable=False)
+    country: Mapped[str] = mapped_column(
+        String(100), default="Nigeria", server_default="Nigeria"
+    )
+    delivery_instructions: Mapped[str | None] = mapped_column(Text)
+
+    destination_latitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    destination_longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    route_distance_km: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    delivery_fee: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(
+        String(3), default="NGN", server_default="NGN"
+    )
+
+    tracking_reference: Mapped[str | None] = mapped_column(
+        String(60), unique=True
+    )
+    transport_operator: Mapped[str | None] = mapped_column(String(180))
+    transport_contact_phone: Mapped[str | None] = mapped_column(String(30))
+    transport_consignment_reference: Mapped[str | None] = mapped_column(
+        String(100)
+    )
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class DeliveryTrackingEvent(Base):
+    """Historical delivery status and location updates."""
+
+    __tablename__ = "delivery_tracking_events"
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'preparing', 'ready_for_dispatch', "
+            "'dispatched', 'in_transit', 'arrived_at_pickup_point', "
+            "'delivered', 'failed', 'returned', 'cancelled')",
+            name="ck_delivery_tracking_events_status",
+        ),
+        CheckConstraint(
+            "(latitude IS NULL AND longitude IS NULL) OR "
+            "(latitude IS NOT NULL AND longitude IS NOT NULL)",
+            name="ck_delivery_tracking_events_coordinate_pair",
+        ),
+        Index(
+            "ix_delivery_tracking_events_delivery_created",
+            "order_delivery_id",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    order_delivery_id: Mapped[int] = mapped_column(
+        ForeignKey("order_deliveries.id"), nullable=False, index=True
+    )
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    message: Mapped[str | None] = mapped_column(Text)
+    location_label: Mapped[str | None] = mapped_column(String(255))
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7))
+    is_customer_visible: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class DeliveryCity(Base):
+    """Admin-managed Nigerian cities and their reference coordinates."""
+
+    __tablename__ = "delivery_cities"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "country",
+            "state",
+            "lga",
+            "city",
+            name="uq_delivery_cities_country_state_lga_city",
+        ),
+        CheckConstraint(
+            "(latitude IS NULL AND longitude IS NULL) OR "
+            "(latitude IS NOT NULL AND longitude IS NOT NULL)",
+            name="ck_delivery_cities_coordinate_pair",
+        ),
+        Index(
+            "ix_delivery_cities_state_lga_active",
+            "state",
+            "lga",
+            "is_active",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    country: Mapped[str] = mapped_column(
+        String(100),
+        default="Nigeria",
+        server_default="Nigeria",
+        nullable=False,
+    )
+
+    state: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    lga: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    city: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    latitude: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 7),
+        nullable=True,
+    )
+
+    longitude: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 7),
+        nullable=True,
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        server_default="true",
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+
+==========================================================================================
+FILE: app\schemas\delivery.py
+==========================================================================================
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+DeliveryMethod = Literal["home_delivery", "park_to_park"]
+
+PricingMethod = Literal[
+    "distance_based",
+    "fixed_rate",
+    "manual_quote",
+]
+
+
+# ============================================================
+# DISPATCH LOCATIONS
+# ============================================================
+
+class DispatchLocationCreate(BaseModel):
+    code: str = Field(min_length=3, max_length=50)
+    name: str = Field(min_length=2, max_length=150)
+    address_line: str = Field(min_length=5, max_length=255)
+    city: str = Field(min_length=2, max_length=100)
+    state: str = Field(min_length=2, max_length=100)
+    country: str = Field(default="Nigeria", max_length=100)
+
+    latitude: Decimal | None = Field(default=None, ge=-90, le=90)
+    longitude: Decimal | None = Field(default=None, ge=-180, le=180)
+
+    is_default: bool = False
+
+    @model_validator(mode="after")
+    def validate_coordinate_pair(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError(
+                "Latitude and longitude must be provided together."
+            )
+        return self
+
+
+class DispatchLocationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    name: str
+    address_line: str
+    city: str
+    state: str
+    country: str
+    latitude: Decimal | None
+    longitude: Decimal | None
+    is_default: bool
+    is_active: bool
+
+
+# ============================================================
+# DELIVERY ZONES
+# ============================================================
+
+class DeliveryZoneCreate(BaseModel):
+    code: str = Field(min_length=3, max_length=60)
+    name: str = Field(min_length=2, max_length=150)
+
+    delivery_method: DeliveryMethod
+    default_pricing_method: PricingMethod = "distance_based"
+    fixed_fee: Decimal | None = Field(default=None, ge=0)
+    base_fee: Decimal | None = Field(default=None, ge=0)
+    per_km_fee: Decimal | None = Field(default=None, ge=0)
+    minimum_fee: Decimal | None = Field(default=None, ge=0)
+    currency: str = Field(default="NGN", min_length=3, max_length=3)
+
+    country: str = Field(default="Nigeria", max_length=100)
+    state: str = Field(min_length=2, max_length=100)
+    lga: str | None = Field(default=None, max_length=100)
+    city: str = Field(min_length=2, max_length=100)
+    area: str | None = Field(default=None, max_length=150)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class DeliveryZoneUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=150)
+    delivery_method: DeliveryMethod | None = None
+    default_pricing_method: PricingMethod | None = None
+
+    country: str | None = Field(default=None, max_length=100)
+    state: str | None = Field(default=None, min_length=2, max_length=100)
+    lga: str | None = Field(default=None, max_length=100)
+    city: str | None = Field(default=None, min_length=2, max_length=100)
+    area: str | None = Field(default=None, max_length=150)
+    notes: str | None = Field(default=None, max_length=2000)
+
+    is_active: bool | None = None
+
+    fixed_fee: Decimal | None = Field(default=None, ge=0)
+    base_fee: Decimal | None = Field(default=None, ge=0)
+    per_km_fee: Decimal | None = Field(default=None, ge=0)
+    minimum_fee: Decimal | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+
+
+class DeliveryZoneResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    name: str
+    delivery_method: str
+    default_pricing_method: str
+    country: str
+    state: str
+    lga: str | None
+    city: str
+    area: str | None
+    notes: str | None
+    is_active: bool
+    fixed_fee: Decimal | None
+    base_fee: Decimal | None
+    per_km_fee: Decimal | None
+    minimum_fee: Decimal | None
+    currency: str
+
+# ============================================================
+# PICKUP POINTS
+# ============================================================
+
+class PickupPointCreate(BaseModel):
+    code: str = Field(min_length=3, max_length=60)
+    delivery_zone_id: int = Field(gt=0)
+
+    name: str = Field(min_length=2, max_length=180)
+    operator_name: str | None = Field(default=None, max_length=180)
+
+    address_line: str = Field(min_length=5, max_length=255)
+    area: str | None = Field(default=None, max_length=150)
+    city: str = Field(min_length=2, max_length=100)
+    lga: str | None = Field(default=None, max_length=100)
+    state: str = Field(min_length=2, max_length=100)
+    country: str = Field(default="Nigeria", max_length=100)
+
+    latitude: Decimal | None = Field(default=None, ge=-90, le=90)
+    longitude: Decimal | None = Field(default=None, ge=-180, le=180)
+
+    google_place_id: str | None = Field(default=None, max_length=255)
+    contact_phone: str | None = Field(default=None, max_length=30)
+
+    @model_validator(mode="after")
+    def validate_coordinate_pair(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError(
+                "Latitude and longitude must be provided together."
+            )
+        return self
+
+
+class PickupPointUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=180)
+    operator_name: str | None = Field(default=None, max_length=180)
+
+    address_line: str | None = Field(default=None, max_length=255)
+    area: str | None = Field(default=None, max_length=150)
+    city: str | None = Field(default=None, max_length=100)
+    lga: str | None = Field(default=None, max_length=100)
+    state: str | None = Field(default=None, max_length=100)
+    country: str | None = Field(default=None, max_length=100)
+
+    latitude: Decimal | None = Field(default=None, ge=-90, le=90)
+    longitude: Decimal | None = Field(default=None, ge=-180, le=180)
+
+    google_place_id: str | None = Field(default=None, max_length=255)
+    contact_phone: str | None = Field(default=None, max_length=30)
+    is_active: bool | None = None
+
+
+class PickupPointApproval(BaseModel):
+    approved: bool
+
+
+class PickupPointResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    delivery_zone_id: int
+    name: str
+    operator_name: str | None
+    address_line: str
+    area: str | None
+    city: str
+    lga: str | None
+    state: str
+    country: str
+    latitude: Decimal | None
+    longitude: Decimal | None
+    google_place_id: str | None
+    contact_phone: str | None
+    is_approved: bool
+    is_active: bool
+
+
+
+# ============================================================
+# DELIVERY QUOTATIONS
+# ============================================================
+
+
+class DeliveryQuoteCreate(BaseModel):
+    # Kept for frontend compatibility.
+    # The backend determines the actual method from the delivery zone.
+    delivery_method: DeliveryMethod
+
+    recipient_name: str = Field(min_length=2, max_length=180)
+    recipient_phone: str = Field(min_length=7, max_length=30)
+
+    # Required by the backend only for home delivery.
+    address_line: str | None = Field(
+        default=None,
+        max_length=255,
+    )
+
+    area: str | None = Field(default=None, max_length=150)
+
+    # City and LGA are separate location values.
+    city: str = Field(min_length=2, max_length=100)
+    lga: str | None = Field(default=None, max_length=100)
+
+    state: str = Field(min_length=2, max_length=100)
+    country: str = Field(default="Nigeria", max_length=100)
+
+    delivery_instructions: str | None = Field(
+        default=None,
+        max_length=2000,
+    )
+
+    destination_latitude: Decimal | None = Field(
+        default=None,
+        ge=-90,
+        le=90,
+    )
+
+    destination_longitude: Decimal | None = Field(
+        default=None,
+        ge=-180,
+        le=180,
+    )
+
+    pickup_point_id: int | None = Field(
+        default=None,
+        gt=0,
+    )
+
+    @model_validator(mode="after")
+    def validate_destination_coordinates(self):
+        if (
+            self.destination_latitude is None
+        ) != (
+            self.destination_longitude is None
+        ):
+            raise ValueError(
+                "Destination latitude and longitude must be provided together."
+            )
+
+        return self
+
+
+
+class ManualDeliveryQuoteSet(BaseModel):
+    delivery_fee: Decimal = Field(ge=0)
+    expires_in_minutes: int = Field(default=30, ge=5, le=1440)
+    internal_note: str | None = Field(default=None, max_length=2000)
+
+
+class DeliveryQuoteResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    quote_number: str
+    customer_id: int
+
+    dispatch_location_id: int
+    dispatch_location_name: str
+    dispatch_address_line: str
+    dispatch_city: str
+    dispatch_state: str
+
+    delivery_zone_id: int | None
+    pickup_point_id: int | None
+    pickup_point_name: str | None
+    pickup_point_address: str | None
+    pickup_point_city: str | None
+    pickup_point_state: str | None
+
+    delivery_method: str
+    pricing_method: str
+    status: str
+
+    recipient_name: str
+    recipient_phone: str
+    address_line: str
+    area: str | None
+    city: str
+    lga: str | None
+    state: str
+    country: str
+    delivery_instructions: str | None
+
+    destination_latitude: Decimal | None
+    destination_longitude: Decimal | None
+    route_distance_km: Decimal | None
+
+    delivery_fee: Decimal | None
+    currency: str
+
+    expires_at: datetime | None
+    quoted_at: datetime | None
+    reviewed_by_id: int | None
+    reviewed_at: datetime | None
+    internal_note: str | None
+
+    created_at: datetime
+
+
+
+class CustomerDeliveryQuoteResponse(DeliveryQuoteResponse):
+    internal_note: str | None = Field(
+        default=None,
+        exclude=True,
+    )
+    reviewed_by_id: int | None = Field(
+        default=None,
+        exclude=True,
+    )
+
+# ============================================================
+# DELIVERY CITIES
+# ============================================================
+
+class DeliveryCityCreate(BaseModel):
+    country: str = Field(
+        default="Nigeria",
+        min_length=2,
+        max_length=100,
+    )
+    state: str = Field(
+        min_length=2,
+        max_length=100,
+    )
+    city: str = Field(
+        min_length=2,
+        max_length=100,
+    )
+
+    latitude: Decimal | None = Field(
+        default=None,
+        ge=-90,
+        le=90,
+    )
+    longitude: Decimal | None = Field(
+        default=None,
+        ge=-180,
+        le=180,
+    )
+
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def validate_coordinate_pair(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError(
+                "Latitude and longitude must be provided together."
+            )
+        return self
+
+
+class DeliveryCityUpdate(BaseModel):
+    country: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
+    state: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
+    city: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
+
+    latitude: Decimal | None = Field(
+        default=None,
+        ge=-90,
+        le=90,
+    )
+    longitude: Decimal | None = Field(
+        default=None,
+        ge=-180,
+        le=180,
+    )
+
+    is_active: bool | None = None
+
+
+class DeliveryCityResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    country: str
+    state: str
+    city: str
+    latitude: Decimal | None
+    longitude: Decimal | None
+    is_active: bool
+
+==========================================================================================
+FILE: app\schemas\delivery_tracking.py
+==========================================================================================
+from datetime import datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class DeliveryTrackingEventCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: str = Field(pattern="^(in_transit|arrived_at_pickup_point|failed|returned)$")
+    message: str = Field(min_length=5, max_length=1000)
+    location_label: str | None = Field(default=None, max_length=255)
+    latitude: Decimal | None = Field(default=None, ge=-90, le=90, max_digits=10, decimal_places=7)
+    longitude: Decimal | None = Field(default=None, ge=-180, le=180, max_digits=10, decimal_places=7)
+    is_customer_visible: bool = True
+
+    @model_validator(mode="after")
+    def validate_coordinates(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError("Latitude and longitude must be supplied together.")
+        return self
+
+class DeliveryTrackingEventResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    status: str
+    message: str | None
+    location_label: str | None
+    latitude: Decimal | None
+    longitude: Decimal | None
+    created_at: datetime
+
+class DeliveryTrackingResponse(BaseModel):
+    order_number: str
+    order_status: str
+    delivery_status: str
+    tracking_reference: str | None
+    delivery_method: str
+    dispatched_at: datetime | None
+    delivered_at: datetime | None
+    events: list[DeliveryTrackingEventResponse]
+
+
+==========================================================================================
+FILE: app\services\delivery_quote_service.py
+==========================================================================================
+from datetime import UTC, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from uuid import uuid4
+
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.models.delivery import (
+    DeliveryCity,
+    DeliveryQuote,
+    DeliveryZone,
+    DispatchLocation,
+    PickupPoint,
+)
+from app.schemas.delivery import (
+    DeliveryQuoteCreate,
+    ManualDeliveryQuoteSet,
+)
+
+CENT = Decimal("0.01")
+
+
+def _money(value: Decimal) -> Decimal:
+    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _clean(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return value.strip()
+
+
+
+def _find_delivery_zone(
+    db: Session,
+    data: DeliveryQuoteCreate,
+) -> DeliveryZone:
+
+    # First, verify that the submitted city exists
+    # in the admin-managed delivery city catalogue.
+    city_record = db.scalar(
+        select(DeliveryCity).where(
+            DeliveryCity.is_active.is_(True),
+            func.lower(func.trim(DeliveryCity.country))
+            == data.country.strip().lower(),
+            func.lower(func.trim(DeliveryCity.state))
+            == data.state.strip().lower(),
+            func.lower(func.trim(DeliveryCity.city))
+            == data.city.strip().lower(),
+	    func.lower(func.trim(DeliveryCity.lga))
+            == data.lga.strip().lower(),
+        )
+    )
+
+    if city_record is None:
+        raise ValueError(
+            "The selected city is not available. "
+            "Please select a valid city."
+        )
+
+    # Find active zones matching the actual destination.
+    # Do not filter by frontend delivery_method.
+    statement = select(DeliveryZone).where(
+        DeliveryZone.is_active.is_(True),
+        func.lower(func.trim(DeliveryZone.country))
+        == data.country.strip().lower(),
+        func.lower(func.trim(DeliveryZone.state))
+        == data.state.strip().lower(),
+        func.lower(func.trim(DeliveryZone.city))
+        == data.city.strip().lower(),
+    )
+
+    zones = db.scalars(statement).all()
+
+    matching = []
+
+    for zone in zones:
+
+        if zone.lga:
+            if not data.lga:
+                continue
+
+            if zone.lga.strip().lower() != data.lga.strip().lower():
+                continue
+
+        if zone.area:
+            if not data.area:
+                continue
+
+            if zone.area.strip().lower() != data.area.strip().lower():
+                continue
+
+        specificity = (
+            int(zone.lga is not None)
+            + int(zone.area is not None)
+        )
+
+        matching.append((specificity, zone))
+
+    if not matching:
+        raise ValueError(
+            "Delivery is not currently available for this destination."
+        )
+
+    highest_specificity = max(
+        item[0] for item in matching
+    )
+
+    best_matches = [
+        zone
+        for specificity, zone in matching
+        if specificity == highest_specificity
+    ]
+
+    if len(best_matches) != 1:
+        raise ValueError(
+            "The destination matches multiple delivery zones. "
+            "Please contact TEM-TECH for assistance."
+        )
+
+    return best_matches[0]
+
+
+
+def _get_dispatch_location(
+    db: Session,
+) -> DispatchLocation:
+
+    location = db.scalar(
+        select(DispatchLocation)
+        .where(
+            DispatchLocation.is_default.is_(True),
+            DispatchLocation.is_active.is_(True),
+        )
+        .with_for_update()
+    )
+
+    if location is None:
+        raise ValueError(
+            "No active default dispatch location is configured."
+        )
+
+    return location
+
+
+def _get_pickup_point(
+    db: Session,
+    pickup_point_id: int,
+    zone_id: int,
+    lga: str,
+) -> PickupPoint:
+
+    pickup_point = db.scalar(
+        select(PickupPoint).where(
+            PickupPoint.id == pickup_point_id,
+            PickupPoint.delivery_zone_id == zone_id,
+            PickupPoint.is_approved.is_(True),
+            PickupPoint.is_active.is_(True),
+            func.lower(func.trim(PickupPoint.lga))
+            == lga.strip().lower(),
+        )
+    )
+
+    if pickup_point is None:
+        raise ValueError(
+            "The selected pickup point is unavailable "
+            "or does not belong to the selected LGA."
+        )
+
+    return pickup_point
+
+
+def _calculate_delivery_fee(
+    zone: DeliveryZone,
+    route_distance_km: Decimal | None,
+) -> tuple[Decimal | None, str]:
+
+    method = zone.default_pricing_method
+
+    if method == "manual_quote":
+        return None, "manual_review"
+
+    if method == "fixed_rate":
+        if zone.fixed_fee is None:
+            raise ValueError(
+                "The fixed delivery price has not been configured."
+            )
+
+        return _money(zone.fixed_fee), "quoted"
+
+    if method == "distance_based":
+        if route_distance_km is None:
+            return None, "manual_review"
+
+        if route_distance_km <= 0:
+            raise ValueError(
+                "The verified road distance must be greater than zero."
+            )
+
+        if zone.base_fee is None or zone.per_km_fee is None:
+            raise ValueError(
+                "Distance-based delivery pricing is not fully configured."
+            )
+
+        fee = (
+            zone.base_fee
+            + route_distance_km * zone.per_km_fee
+        )
+
+        if zone.minimum_fee is not None:
+            fee = max(fee, zone.minimum_fee)
+
+        return _money(fee), "quoted"
+
+    raise ValueError("Unsupported delivery pricing method.")
+
+
+
+def create_delivery_quote(
+    db: Session,
+    customer_id: int,
+    data: DeliveryQuoteCreate,
+    *,
+    verified_route_distance_km: Decimal | None = None,
+) -> DeliveryQuote:
+
+    if customer_id <= 0:
+        raise ValueError("Invalid customer.")
+
+    # Resolve the destination first.
+    # The backend delivery zone determines the delivery method.
+    # Never trust the method supplied by the frontend.
+    zone = _find_delivery_zone(db, data)
+
+    # Validate the delivery method and pickup point using
+    # the method configured in the matched delivery zone.
+    
+    if zone.delivery_method == "home_delivery":
+
+        if data.pickup_point_id is not None:
+            raise ValueError(
+                "A pickup point cannot be selected for home delivery."
+            )
+
+        address_line = (data.address_line or "").strip()
+
+        if not address_line:
+            raise ValueError(
+                "A street address is required for home delivery."
+            )
+
+        pickup_point = None
+
+    elif zone.delivery_method == "park_to_park":
+
+        if data.pickup_point_id is None:
+            raise ValueError(
+                "Please select an approved pickup point."
+            )
+
+        pickup_point = _get_pickup_point(
+            db,
+            data.pickup_point_id,
+            zone.id,
+            data.lga,
+        )
+
+        address_line = "Park-to-park delivery"
+
+    else:
+        raise ValueError(
+            "The selected delivery zone has an unsupported delivery method."
+        )
+
+
+    # Get the active default dispatch location.
+    dispatch_location = _get_dispatch_location(db)
+
+    # Calculate the delivery fee using backend zone configuration.
+    delivery_fee, status = _calculate_delivery_fee(
+        zone,
+        verified_route_distance_km,
+    )
+
+    now = datetime.now(UTC)
+
+    quote = DeliveryQuote(
+        quote_number=f"TQ-{uuid4().hex[:12].upper()}",
+        customer_id=customer_id,
+
+        dispatch_location_id=dispatch_location.id,
+        delivery_zone_id=zone.id,
+
+        pickup_point_id=pickup_point.id if pickup_point else None,
+
+        dispatch_location_name=dispatch_location.name,
+        dispatch_address_line=dispatch_location.address_line,
+        dispatch_city=dispatch_location.city,
+        dispatch_state=dispatch_location.state,
+
+        pickup_point_name=pickup_point.name if pickup_point else None,
+        pickup_point_address=(
+            pickup_point.address_line if pickup_point else None
+        ),
+        pickup_point_city=pickup_point.city if pickup_point else None,
+        pickup_point_state=pickup_point.state if pickup_point else None,
+
+        # Save the delivery method from the backend zone.
+        delivery_method=zone.delivery_method,
+        pricing_method=zone.default_pricing_method,
+        status=status,
+
+        recipient_name=data.recipient_name.strip(),
+        recipient_phone=data.recipient_phone.strip(),
+
+        address_line=address_line,
+        area=_clean(data.area),
+        city=data.city.strip(),
+        lga=_clean(data.lga),
+        state=data.state.strip(),
+        country=data.country.strip(),
+
+        delivery_instructions=_clean(data.delivery_instructions),
+
+        destination_latitude=data.destination_latitude,
+        destination_longitude=data.destination_longitude,
+
+        route_distance_km=verified_route_distance_km,
+        delivery_fee=delivery_fee,
+        currency=zone.currency,
+
+        expires_at=(
+            now + timedelta(minutes=30)
+            if status == "quoted"
+            else None
+        ),
+        quoted_at=now if status == "quoted" else None,
+    )
+
+    try:
+        db.add(quote)
+        db.commit()
+        db.refresh(quote)
+
+        return quote
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError(
+            "The delivery quote could not be created."
+        ) from exc
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+
+def set_manual_delivery_quote(
+    db: Session,
+    quote_id: int,
+    acting_user_id: int,
+    data: ManualDeliveryQuoteSet,
+) -> DeliveryQuote:
+
+    quote = db.scalar(
+        select(DeliveryQuote)
+        .where(DeliveryQuote.id == quote_id)
+        .with_for_update()
+    )
+
+    if quote is None:
+        raise ValueError("Delivery quote not found.")
+
+    if quote.status != "manual_review":
+        raise ValueError(
+            "Only quotations awaiting manual review can be priced."
+        )
+
+    now = datetime.now(UTC)
+
+    quote.delivery_fee = _money(data.delivery_fee)
+    quote.pricing_method = "manual_quote"
+    quote.status = "quoted"
+    quote.quoted_at = now
+    quote.expires_at = now + timedelta(
+        minutes=data.expires_in_minutes
+    )
+    quote.reviewed_by_id = acting_user_id
+    quote.reviewed_at = now
+    quote.internal_note = data.internal_note
+
+    try:
+        db.commit()
+        db.refresh(quote)
+        return quote
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def get_customer_delivery_quote(
+    db: Session,
+    quote_id: int,
+    customer_id: int,
+) -> DeliveryQuote:
+
+    quote = db.scalar(
+        select(DeliveryQuote)
+        .where(
+            DeliveryQuote.id == quote_id,
+            DeliveryQuote.customer_id == customer_id,
+        )
+        .with_for_update()
+    )
+
+    if quote is None:
+        raise ValueError("Delivery quote not found.")
+
+    now = datetime.now(UTC)
+
+    if (
+        quote.status == "quoted"
+        and quote.expires_at is not None
+        and quote.expires_at <= now
+    ):
+        quote.status = "expired"
+        db.commit()
+        raise ValueError("This delivery quote has expired.")
+
+    if quote.status != "quoted":
+        raise ValueError(
+            "This delivery quote is not ready for checkout."
+        )
+
+    return quote
+
+
+def expire_delivery_quotes(db: Session) -> int:
+    now = datetime.now(UTC)
+
+    result = db.execute(
+        update(DeliveryQuote)
+        .where(
+            DeliveryQuote.status == "quoted",
+            DeliveryQuote.expires_at.is_not(None),
+            DeliveryQuote.expires_at <= now,
+        )
+        .values(status="expired")
+    )
+
+    db.commit()
+
+    return result.rowcount or 0
+
+
+def list_pending_manual_delivery_quotes(
+    db: Session,
+) -> list[DeliveryQuote]:
+
+    return db.scalars(
+        select(DeliveryQuote)
+        .where(DeliveryQuote.status == "manual_review")
+        .order_by(
+            DeliveryQuote.created_at.asc(),
+            DeliveryQuote.id.asc(),
+        )
+    ).all()
+
+
+==========================================================================================
+FILE: app\services\delivery_service.py
+==========================================================================================
+import math
+
+from datetime import UTC, datetime
+
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.models.delivery import (
+    DeliveryCity,
+    DeliveryZone,
+    DispatchLocation,
+    PickupPoint,
+)
+from app.schemas.delivery import (
+    DeliveryCityCreate,
+    DeliveryCityUpdate,
+    DeliveryZoneCreate,
+    DeliveryZoneUpdate,
+    DispatchLocationCreate,
+    PickupPointCreate,
+    PickupPointUpdate,
+)
+
+
+def _commit_changes(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError(
+            "The requested delivery record conflicts with an existing record."
+        ) from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _validate_required_updates(
+    changes: dict,
+    required_fields: set[str],
+) -> None:
+    for field in required_fields:
+        if field in changes and changes[field] is None:
+            raise ValueError(f"{field} cannot be empty.")
+
+
+# ============================================================
+# DISPATCH LOCATIONS
+# ============================================================
+
+def list_dispatch_locations(
+    db: Session,
+    include_inactive: bool = False,
+) -> list[DispatchLocation]:
+
+    statement = select(DispatchLocation).order_by(
+        DispatchLocation.is_default.desc(),
+        DispatchLocation.name.asc(),
+    )
+
+    if not include_inactive:
+        statement = statement.where(
+            DispatchLocation.is_active.is_(True)
+        )
+
+    return db.scalars(statement).all()
+
+
+def get_dispatch_location(
+    db: Session,
+    location_id: int,
+) -> DispatchLocation | None:
+
+    return db.get(DispatchLocation, location_id)
+
+
+def get_default_dispatch_location(
+    db: Session,
+) -> DispatchLocation | None:
+
+    return db.scalar(
+        select(DispatchLocation).where(
+            DispatchLocation.is_default.is_(True),
+            DispatchLocation.is_active.is_(True),
+        )
+    )
+
+
+def create_dispatch_location(
+    db: Session,
+    data: DispatchLocationCreate,
+) -> DispatchLocation:
+
+    code = data.code.strip().upper()
+
+    existing = db.scalar(
+        select(DispatchLocation.id).where(
+            DispatchLocation.code == code
+        )
+    )
+
+    if existing is not None:
+        raise ValueError(
+            "A dispatch location with this code already exists."
+        )
+
+    try:
+        if data.is_default:
+            db.execute(
+                update(DispatchLocation).values(is_default=False)
+            )
+
+        location = DispatchLocation(
+            code=code,
+            name=data.name.strip(),
+            address_line=data.address_line.strip(),
+            city=data.city.strip(),
+            state=data.state.strip(),
+            country=data.country.strip(),
+            latitude=data.latitude,
+            longitude=data.longitude,
+            is_default=data.is_default,
+            is_active=True,
+        )
+
+        db.add(location)
+        db.flush()
+        db.commit()
+        db.refresh(location)
+
+        return location
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError(
+            "The dispatch location conflicts with an existing record."
+        ) from exc
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+# ============================================================
+# DELIVERY ZONES
+# ============================================================
+
+def list_delivery_zones(
+    db: Session,
+    include_inactive: bool = False,
+) -> list[DeliveryZone]:
+
+    statement = select(DeliveryZone).order_by(
+        DeliveryZone.state.asc(),
+        DeliveryZone.city.asc(),
+        DeliveryZone.name.asc(),
+    )
+
+    if not include_inactive:
+        statement = statement.where(
+            DeliveryZone.is_active.is_(True)
+        )
+
+    return db.scalars(statement).all()
+
+
+def get_delivery_zone(
+    db: Session,
+    zone_id: int,
+) -> DeliveryZone | None:
+
+    return db.get(DeliveryZone, zone_id)
+
+
+def create_delivery_zone(
+    db: Session,
+    data: DeliveryZoneCreate,
+) -> DeliveryZone:
+
+    code = data.code.strip().upper()
+
+    existing = db.scalar(
+        select(DeliveryZone.id).where(
+            DeliveryZone.code == code
+        )
+    )
+
+    if existing is not None:
+        raise ValueError(
+            "A delivery zone with this code already exists."
+        )
+
+    zone = DeliveryZone(
+        code=code,
+        name=data.name.strip(),
+        delivery_method=data.delivery_method,
+        default_pricing_method=data.default_pricing_method,
+        country=data.country.strip(),
+        state=data.state.strip(),
+        lga=data.lga.strip() if data.lga else None,
+        city=data.city.strip(),
+        area=data.area.strip() if data.area else None,
+        notes=data.notes,
+        fixed_fee=data.fixed_fee,
+        base_fee=data.base_fee,
+        per_km_fee=data.per_km_fee,
+        minimum_fee=data.minimum_fee,
+        currency=data.currency.strip().upper(),
+        is_active=False,
+    )
+
+    try:
+        db.add(zone)
+        db.flush()
+        db.commit()
+        db.refresh(zone)
+
+        return zone
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError(
+            "The delivery zone conflicts with an existing record."
+        ) from exc
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def update_delivery_zone(
+    db: Session,
+    zone_id: int,
+    data: DeliveryZoneUpdate,
+) -> DeliveryZone | None:
+
+    zone = db.get(DeliveryZone, zone_id)
+
+    if zone is None:
+        return None
+
+    changes = data.model_dump(exclude_unset=True)
+
+    required_fields = {
+        "name",
+        "delivery_method",
+        "default_pricing_method",
+        "country",
+        "state",
+        "city",
+    }
+
+    _validate_required_updates(changes, required_fields)
+
+    for field in (
+        "name",
+        "country",
+        "state",
+        "city",
+        "lga",
+        "area",
+        "currency",
+    ):
+        if field in changes and changes[field] is not None:
+            changes[field] = changes[field].strip()
+
+    if "currency" in changes and changes["currency"] is not None:
+        changes["currency"] = changes["currency"].upper()
+
+    for field, value in changes.items():
+        setattr(zone, field, value)
+
+    try:
+        db.commit()
+        db.refresh(zone)
+
+        return zone
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError(
+            "The delivery zone could not be updated."
+        ) from exc
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+# ============================================================
+# PICKUP POINTS
+# ============================================================
+
+def list_pickup_points(
+    db: Session,
+    include_unapproved: bool = False,
+    zone_id: int | None = None,
+) -> list[PickupPoint]:
+
+    statement = select(PickupPoint).order_by(
+        PickupPoint.state.asc(),
+        PickupPoint.city.asc(),
+        PickupPoint.name.asc(),
+    )
+
+    if not include_unapproved:
+        statement = statement.where(
+            PickupPoint.is_approved.is_(True),
+            PickupPoint.is_active.is_(True),
+        )
+
+        statement = statement.join(
+            DeliveryZone,
+            DeliveryZone.id == PickupPoint.delivery_zone_id,
+        ).where(
+            DeliveryZone.is_active.is_(True)
+        )
+
+    if zone_id is not None:
+        statement = statement.where(
+            PickupPoint.delivery_zone_id == zone_id
+        )
+
+    return db.scalars(statement).all()
+
+
+def get_pickup_point(
+    db: Session,
+    pickup_point_id: int,
+) -> PickupPoint | None:
+
+    return db.get(PickupPoint, pickup_point_id)
+
+
+def get_available_pickup_points(
+    db: Session,
+    zone_id: int,
+) -> list[PickupPoint]:
+
+    zone = db.get(DeliveryZone, zone_id)
+
+    if zone is None or not zone.is_active:
+        return []
+
+    if zone.delivery_method != "park_to_park":
+        return []
+
+    return db.scalars(
+        select(PickupPoint)
+        .where(
+            PickupPoint.delivery_zone_id == zone_id,
+            PickupPoint.is_approved.is_(True),
+            PickupPoint.is_active.is_(True),
+        )
+        .order_by(PickupPoint.name.asc())
+    ).all()
+
+
+def _haversine_distance_km(
+    latitude_one: float,
+    longitude_one: float,
+    latitude_two: float,
+    longitude_two: float,
+) -> float:
+    """Calculate straight-line distance between two coordinates."""
+
+    earth_radius_km = 6371.0
+
+    lat_one = math.radians(latitude_one)
+    lat_two = math.radians(latitude_two)
+
+    lat_difference = math.radians(
+        latitude_two - latitude_one
+    )
+    lon_difference = math.radians(
+        longitude_two - longitude_one
+    )
+
+    value = (
+        math.sin(lat_difference / 2) ** 2
+        + math.cos(lat_one)
+        * math.cos(lat_two)
+        * math.sin(lon_difference / 2) ** 2
+    )
+
+    return (
+        2
+        * earth_radius_km
+        * math.atan2(
+            math.sqrt(value),
+            math.sqrt(1 - value),
+        )
+    )
+
+
+def get_nearest_pickup_points(
+    db: Session,
+    zone_id: int,
+    state: str,
+    city: str,
+    lga: str | None = None,
+    limit: int = 3,
+) -> list[PickupPoint]:
+    """
+    Return up to three nearest approved and active parks
+    within the customer's selected LGA.
+
+    The selected city supplies the customer's reference
+    coordinates. Parks do not need to have the same city name.
+    """
+
+    zone = db.get(DeliveryZone, zone_id)
+
+    if zone is None or not zone.is_active:
+        raise ValueError("The selected delivery zone is unavailable.")
+
+    if zone.delivery_method != "park_to_park":
+        raise ValueError(
+            "The selected zone does not use park-to-park delivery."
+        )
+
+    if not lga or not lga.strip():
+        raise ValueError("Please select a local government area.")
+
+    if zone.state.strip().lower() != state.strip().lower():
+        raise ValueError("The selected zone does not match this state.")
+
+    if zone.lga and zone.lga.strip().lower() != lga.strip().lower():
+        raise ValueError("The selected zone does not match this LGA.")
+
+    city_record = db.scalar(
+    	select(DeliveryCity).where(
+            DeliveryCity.is_active.is_(True),
+            DeliveryCity.state.ilike(state.strip()),
+            DeliveryCity.lga.ilike(lga.strip()),
+            DeliveryCity.country.ilike(zone.country.strip()),
+        )
+    )
+
+
+    if city_record is None:
+        raise ValueError(
+            "The selected city is not available in the delivery city list."
+        )
+
+    if city_record.latitude is None or city_record.longitude is None:
+        raise ValueError(
+            "The selected city does not have reference coordinates configured."
+        )
+
+    parks = db.scalars(
+        select(PickupPoint).where(
+            PickupPoint.delivery_zone_id == zone_id,
+            PickupPoint.is_approved.is_(True),
+            PickupPoint.is_active.is_(True),
+            PickupPoint.latitude.is_not(None),
+            PickupPoint.longitude.is_not(None),
+            PickupPoint.state.ilike(state.strip()),
+            PickupPoint.lga.ilike(lga.strip()),
+            PickupPoint.country.ilike(zone.country.strip()),
+        )
+    ).all()
+
+    city_latitude = float(city_record.latitude)
+    city_longitude = float(city_record.longitude)
+
+    ranked_parks = []
+
+    for park in parks:
+        distance = _haversine_distance_km(
+            city_latitude,
+            city_longitude,
+            float(park.latitude),
+            float(park.longitude),
+        )
+        ranked_parks.append((distance, park))
+
+    ranked_parks.sort(
+        key=lambda item: (item[0], item[1].name.lower())
+    )
+
+    return [
+        park
+        for _, park in ranked_parks[:max(1, min(limit, 3))]
+    ]
+
+
+def create_pickup_point(
+    db: Session,
+    data: PickupPointCreate,
+) -> PickupPoint:
+
+    code = data.code.strip().upper()
+
+    existing = db.scalar(
+        select(PickupPoint.id).where(
+            PickupPoint.code == code
+        )
+    )
+
+    if existing is not None:
+        raise ValueError(
+            "A pickup point with this code already exists."
+        )
+
+        zone = db.get(DeliveryZone, data.delivery_zone_id)
+
+    if zone is None or not zone.is_active:
+        raise ValueError("The selected delivery zone is unavailable.")
+
+    if zone.delivery_method != "park_to_park":
+        raise ValueError(
+            "Pickup points can only be registered in park-to-park zones."
+        )
+
+    _validate_pickup_point_zone_location(
+        db,
+        zone,
+        country=data.country,
+        state=data.state,
+        city=data.city,
+        lga=data.lga,
+        area=data.area,
+    )
+
+    pickup_point = PickupPoint(
+        code=code,
+        delivery_zone_id=data.delivery_zone_id,
+        name=data.name.strip(),
+        operator_name=data.operator_name,
+        address_line=data.address_line.strip(),
+        area=data.area.strip() if data.area else None,
+        city=data.city.strip(),
+        lga=data.lga.strip() if data.lga else None,
+        state=data.state.strip(),
+        country=data.country.strip(),
+        latitude=data.latitude,
+        longitude=data.longitude,
+        google_place_id=data.google_place_id,
+        contact_phone=data.contact_phone,
+        is_approved=False,
+        is_active=False,
+    )
+
+    try:
+        db.add(pickup_point)
+        db.flush()
+        db.commit()
+        db.refresh(pickup_point)
+        return pickup_point
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError(
+            "The pickup point conflicts with an existing record."
+        ) from exc
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _validate_pickup_point_zone_location(
+    db: Session,
+    zone: DeliveryZone,
+    *,
+    country: str,
+    state: str,
+    city: str,
+    lga: str | None = None,
+    area: str | None = None,
+) -> None:
+
+    if zone.delivery_method != "park_to_park":
+        raise ValueError(
+            "Pickup points can only belong to park-to-park zones."
+        )
+
+    if country.strip().lower() != zone.country.strip().lower():
+        raise ValueError(
+            "The park country does not match its delivery zone."
+        )
+
+    if state.strip().lower() != zone.state.strip().lower():
+        raise ValueError(
+            "The park state does not match its delivery zone."
+        )
+
+    if zone.lga:
+        if not lga or lga.strip().lower() != zone.lga.strip().lower():
+            raise ValueError(
+                "The park LGA does not match its delivery zone."
+            )
+    if not zone.lga and city.strip().lower() != zone.city.strip().lower():
+    	raise ValueError(
+           "The park city does not match its delivery zone."
+        )
+
+    if zone.area:
+        if not area or area.strip().lower() != zone.area.strip().lower():
+            raise ValueError(
+                "The park area does not match its delivery zone."
+            )
+
+
+def update_pickup_point(
+    db: Session,
+    pickup_point_id: int,
+    data: PickupPointUpdate,
+) -> PickupPoint | None:
+
+    pickup_point = db.scalar(
+        select(PickupPoint)
+        .where(PickupPoint.id == pickup_point_id)
+        .with_for_update()
+    )
+
+    if pickup_point is None:
+        return None
+
+    changes = data.model_dump(exclude_unset=True)
+
+    final_latitude = changes.get(
+        "latitude",
+        pickup_point.latitude,
+    )
+    final_longitude = changes.get(
+        "longitude",
+        pickup_point.longitude,
+    )
+
+    if (final_latitude is None) != (final_longitude is None):
+        raise ValueError(
+            "Latitude and longitude must either both be provided "
+            "or both be empty."
+        )
+
+    required_fields = {
+        "name",
+        "address_line",
+        "city",
+        "state",
+        "country",
+    }
+
+    _validate_required_updates(
+        changes,
+        required_fields,
+    )
+
+    text_fields = (
+        "name",
+        "operator_name",
+        "address_line",
+        "area",
+        "city",
+        "lga",
+        "state",
+        "country",
+    )
+
+    for field in text_fields:
+        if field in changes and changes[field] is not None:
+            changes[field] = changes[field].strip()
+
+    zone = db.get(
+        DeliveryZone,
+        pickup_point.delivery_zone_id,
+    )
+
+    if zone is None:
+        raise ValueError(
+            "The pickup point's delivery zone does not exist."
+        )
+
+    _validate_pickup_point_zone_location(
+        zone,
+        country=changes.get(
+            "country",
+            pickup_point.country,
+        ),
+        state=changes.get(
+            "state",
+            pickup_point.state,
+        ),
+        city=changes.get(
+            "city",
+            pickup_point.city,
+        ),
+        lga=changes.get(
+            "lga",
+            pickup_point.lga,
+        ),
+        area=changes.get(
+            "area",
+            pickup_point.area,
+        ),
+    )
+
+    location_fields = {
+        "address_line",
+        "area",
+        "city",
+        "lga",
+        "state",
+        "country",
+        "latitude",
+        "longitude",
+        "google_place_id",
+    }
+
+    location_changed = bool(
+        location_fields.intersection(changes)
+    )
+
+    if changes.get("is_active") is True and (
+        not pickup_point.is_approved or location_changed
+    ):
+        raise ValueError(
+            "This pickup point must be approved before activation."
+        )
+
+    try:
+        if location_changed:
+            pickup_point.is_approved = False
+            pickup_point.is_active = False
+            pickup_point.approved_by_id = None
+            pickup_point.approved_at = None
+
+        for field, value in changes.items():
+            setattr(pickup_point, field, value)
+
+        db.commit()
+        db.refresh(pickup_point)
+
+        return pickup_point
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError(
+            "The pickup point could not be updated."
+        ) from exc
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def approve_pickup_point(
+    db: Session,
+    pickup_point_id: int,
+    approved: bool,
+    acting_user_id: int,
+) -> PickupPoint | None:
+
+    pickup_point = db.scalar(
+        select(PickupPoint)
+        .where(PickupPoint.id == pickup_point_id)
+        .with_for_update()
+    )
+
+    if pickup_point is None:
+        return None
+
+    if approved:
+        zone = db.get(
+            DeliveryZone,
+            pickup_point.delivery_zone_id,
+        )
+
+        if zone is None:
+            raise ValueError(
+                "The pickup point's delivery zone does not exist."
+            )
+
+        _validate_pickup_point_zone_location(
+            zone,
+            country=pickup_point.country,
+            state=pickup_point.state,
+            city=pickup_point.city,
+            lga=pickup_point.lga,
+            area=pickup_point.area,
+        )
+
+        pickup_point.is_approved = True
+        pickup_point.is_active = True
+        pickup_point.approved_by_id = acting_user_id
+        pickup_point.approved_at = datetime.now(UTC)
+
+    else:
+        pickup_point.is_approved = False
+        pickup_point.is_active = False
+        pickup_point.approved_by_id = None
+        pickup_point.approved_at = None
+
+    try:
+        db.commit()
+        db.refresh(pickup_point)
+
+        return pickup_point
+
+    except Exception:
+        db.rollback()
+        raise
+
+def list_delivery_lgas(
+    db: Session,
+    state: str,
+) -> list[str]:
+    """Return active delivery LGAs belonging to the selected state."""
+
+    statement = (
+        select(DeliveryCity.lga)
+        .where(
+            DeliveryCity.state.ilike(state.strip()),
+            DeliveryCity.is_active.is_(True),
+            DeliveryCity.lga.is_not(None),
+        )
+        .distinct()
+        .order_by(DeliveryCity.lga.asc())
+    )
+
+    return [
+        lga
+        for lga in db.scalars(statement).all()
+        if lga and lga.strip()
+    ]
+
+
+def list_delivery_cities(
+    db: Session,
+    state: str | None = None,
+    lga: str | None = None,
+    include_inactive: bool = False,
+) -> list[DeliveryCity]:
+
+    statement = select(DeliveryCity).order_by(
+        DeliveryCity.state.asc(),
+        DeliveryCity.lga.asc(),
+        DeliveryCity.city.asc(),
+    )
+
+    if state:
+        statement = statement.where(
+            DeliveryCity.state.ilike(state.strip())
+        )
+
+    if lga:
+        statement = statement.where(
+            DeliveryCity.lga.ilike(lga.strip())
+        )
+
+    if not include_inactive:
+        statement = statement.where(
+            DeliveryCity.is_active.is_(True)
+        )
+
+    return db.scalars(statement).all()
+
+
+def create_delivery_city(
+    db: Session,
+    data: DeliveryCityCreate,
+) -> DeliveryCity:
+
+    country = data.country.strip()
+    state = data.state.strip()
+    lga = data.lga.strip()
+    city_name = data.city.strip()
+
+    existing = db.scalar(
+        select(DeliveryCity.id).where(
+            DeliveryCity.country.ilike(country),
+            DeliveryCity.state.ilike(state),
+            DeliveryCity.lga.ilike(lga),
+            DeliveryCity.city.ilike(city_name),
+        )
+    )
+
+    if existing is not None:
+        raise ValueError(
+            "This city already exists in the selected LGA."
+        )
+
+    city = DeliveryCity(
+        country=country,
+        state=state,
+        lga=lga,
+        city=city_name,
+        latitude=data.latitude,
+        longitude=data.longitude,
+        is_active=data.is_active,
+    )
+
+    try:
+        db.add(city)
+        db.commit()
+        db.refresh(city)
+        return city
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError(
+            "The city conflicts with an existing record."
+        ) from exc
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+def update_delivery_city(
+    db: Session,
+    city_id: int,
+    data: DeliveryCityUpdate,
+) -> DeliveryCity | None:
+
+    city = db.get(DeliveryCity, city_id)
+
+    if city is None:
+        return None
+
+    changes = data.model_dump(exclude_unset=True)
+
+    for field in ("country", "state", "lga", "city"):
+        if field in changes and changes[field] is not None:
+            changes[field] = changes[field].strip()
+
+    new_latitude = changes.get("latitude", city.latitude)
+    new_longitude = changes.get("longitude", city.longitude)
+
+    if (new_latitude is None) != (new_longitude is None):
+        raise ValueError(
+            "Latitude and longitude must be provided together."
+        )
+
+    country = changes.get("country", city.country)
+    state = changes.get("state", city.state)
+    lga = changes.get("lga", city.lga)
+    city_name = changes.get("city", city.city)
+
+    duplicate_query = select(DeliveryCity.id).where(
+        DeliveryCity.country.ilike(country),
+        DeliveryCity.state.ilike(state),
+        DeliveryCity.city.ilike(city_name),
+        DeliveryCity.id != city_id,
+    )
+
+    if lga is None:
+        duplicate_query = duplicate_query.where(
+            DeliveryCity.lga.is_(None)
+        )
+    else:
+        duplicate_query = duplicate_query.where(
+            DeliveryCity.lga.ilike(lga)
+        )
+
+    duplicate = db.scalar(duplicate_query)
+
+    if duplicate is not None:
+        raise ValueError(
+            "Another city with this name already exists in this LGA."
+        )
+
+    for field, value in changes.items():
+        setattr(city, field, value)
+
+    try:
+        db.commit()
+        db.refresh(city)
+        return city
+
+    except IntegrityError as exc:
+        db.rollback()
+        raise ValueError(
+            "The city could not be updated because it conflicts "
+            "with an existing record."
+        ) from exc
+
+    except Exception:
+        db.rollback()
+        raise
+
+
+==========================================================================================
+FILE: app\services\delivery_tracking_service.py
+==========================================================================================
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models.delivery import DeliveryTrackingEvent, OrderDelivery
+from app.models.order import Order
+from app.services.audit_service import record_audit_event
+
+
+def _tracking_payload(db: Session, order: Order, delivery: OrderDelivery, customer_visible_only: bool):
+    statement = select(DeliveryTrackingEvent).where(DeliveryTrackingEvent.order_delivery_id == delivery.id)
+    if customer_visible_only:
+        statement = statement.where(DeliveryTrackingEvent.is_customer_visible.is_(True))
+    events = db.scalars(statement.order_by(DeliveryTrackingEvent.created_at.asc(), DeliveryTrackingEvent.id.asc()).limit(200)).all()
+    return {
+        "order_number": order.order_number,
+        "order_status": order.status,
+        "delivery_status": delivery.status,
+        "tracking_reference": delivery.tracking_reference,
+        "delivery_method": delivery.delivery_method,
+        "dispatched_at": delivery.dispatched_at,
+        "delivered_at": delivery.delivered_at,
+        "events": events,
+    }
+
+
+def get_public_tracking(db: Session, tracking_reference: str):
+    row = db.execute(
+        select(Order, OrderDelivery)
+        .join(OrderDelivery, OrderDelivery.order_id == Order.id)
+        .where(OrderDelivery.tracking_reference == tracking_reference)
+    ).first()
+    if row is None:
+        return None
+    order, delivery = row
+    return _tracking_payload(db, order, delivery, True)
+
+
+def get_order_tracking(db: Session, order_id: int, current_user_id: int, can_view_all: bool):
+    row = db.execute(
+        select(Order, OrderDelivery)
+        .join(OrderDelivery, OrderDelivery.order_id == Order.id)
+        .where(Order.id == order_id)
+    ).first()
+    if row is None:
+        return None
+    order, delivery = row
+    if not can_view_all and order.customer_id != current_user_id:
+        return None
+    return _tracking_payload(db, order, delivery, not can_view_all)
+
+
+def add_delivery_tracking_event(db: Session, order_id: int, actor_user_id: int, payload):
+    row = db.execute(
+        select(Order, OrderDelivery)
+        .join(OrderDelivery, OrderDelivery.order_id == Order.id)
+        .where(Order.id == order_id)
+        .with_for_update(of=OrderDelivery)
+    ).first()
+    if row is None:
+        raise LookupError("Order delivery not found.")
+    order, delivery = row
+    if not delivery.tracking_reference:
+        raise ValueError("A tracking reference is created when the order is dispatched.")
+    if delivery.status not in {"dispatched", "in_transit", "arrived_at_pickup_point", "failed"}:
+        raise ValueError("Tracking updates are only allowed after dispatch.")
+    if payload.status == "in_transit" and delivery.status == "arrived_at_pickup_point":
+        raise ValueError("An order that has arrived at its pickup point cannot move back to in transit.")
+    delivery.status = payload.status
+    if payload.status == "returned":
+        order.status = "returned"
+    event = DeliveryTrackingEvent(
+        order_delivery_id=delivery.id,
+        status=payload.status,
+        message=payload.message,
+        location_label=payload.location_label,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        is_customer_visible=payload.is_customer_visible,
+        created_by_id=actor_user_id,
+    )
+    db.add(event)
+    record_audit_event(db, actor_user_id=actor_user_id, action="delivery.tracking_event_created", entity_type="order", entity_id=order.id, details={"status": payload.status, "customer_visible": payload.is_customer_visible})
+    db.commit()
+    return get_order_tracking(db, order_id, actor_user_id, True)
+
+
+==========================================================================================
+FILE: app\services\email_delivery_service.py
+==========================================================================================
+import html
+
+import resend
+
+from app.core.config import settings
+
+
+class EmailDeliveryError(RuntimeError):
+    """Raised when an email cannot be delivered."""
+
+
+def send_verification_email(
+    recipient_email: str,
+    verification_code: str,
+) -> None:
+    if not settings.RESEND_API_KEY:
+        raise EmailDeliveryError("Resend API key is not configured.")
+
+    resend.api_key = settings.RESEND_API_KEY
+
+    params = {
+        "from": settings.EMAIL_FROM,
+        "to": [recipient_email],
+        "subject": "Verify your TEM-TECH account",
+        "html": f"""
+        <div style="font-family: Arial, sans-serif; max-width: 520px;
+                    margin: auto; padding: 24px; color: #222;">
+            <h2>TEM-TECH Communication Store</h2>
+            <p>Welcome to TEM-TECH!</p>
+            <p>Please use this code to verify your email address:</p>
+            <div style="background: #f4f4f4; padding: 20px;
+                        text-align: center; border-radius: 8px;">
+                <h1 style="letter-spacing: 8px; margin: 0;">
+                    {html.escape(verification_code)}
+                </h1>
+            </div>
+            <p>This code expires in 5 minutes.</p>
+            <p>If you did not create this account, ignore this email.</p>
+            <p>Thank you,<br>TEM-TECH Communication Store</p>
+        </div>
+        """,
+        "text": (
+            "Welcome to TEM-TECH Communication Store.\n\n"
+            f"Your email verification code is: {verification_code}\n\n"
+            "This code expires in 5 minutes."
+        ),
+    }
+
+    try:
+        resend.Emails.send(params)
+    except Exception as exc:
+        raise EmailDeliveryError(
+            "Unable to send the verification email."
+        ) from exc
+
+
+def send_staff_invitation_email(
+    recipient_email: str,
+    first_name: str,
+    activation_url: str,
+) -> None:
+    if not settings.RESEND_API_KEY:
+        raise EmailDeliveryError("Resend API key is not configured.")
+
+    resend.api_key = settings.RESEND_API_KEY
+
+    safe_first_name = html.escape(first_name)
+    safe_activation_url = html.escape(activation_url, quote=True)
+
+    params = {
+        "from": settings.EMAIL_FROM,
+        "to": [recipient_email],
+        "subject": "TEM-TECH staff account invitation",
+        "html": f"""
+        <div style="font-family: Arial, sans-serif; max-width: 560px;
+                    margin: auto; padding: 24px; color: #222;">
+            <h2>TEM-TECH Communication Store</h2>
+
+            <p>Hello {safe_first_name},</p>
+
+            <p>
+                You have been invited to join the TEM-TECH
+                Communication staff platform.
+            </p>
+
+            <p>
+                Use the secure link below to activate your account
+                and create your password.
+            </p>
+
+            <p style="margin: 28px 0;">
+                <a href="{safe_activation_url}"
+                   style="background: #c62828; color: #fff;
+                          padding: 14px 22px; text-decoration: none;
+                          border-radius: 5px; display: inline-block;">
+                    Activate Staff Account
+                </a>
+            </p>
+
+            <p>This invitation expires in 24 hours and can only be used once.</p>
+
+            <p>
+                If you were not expecting this invitation, you can
+                safely ignore this email.
+            </p>
+
+            <p>Thank you,<br>TEM-TECH Communication Store</p>
+        </div>
+        """,
+        "text": (
+            f"Hello {first_name},\n\n"
+            "You have been invited to join the TEM-TECH staff platform.\n\n"
+            "Activate your account using this link:\n"
+            f"{activation_url}\n\n"
+            "This invitation expires in 24 hours and can only be used once."
+        ),
+    }
+
+    try:
+        resend.Emails.send(params)
+    except Exception as exc:
+        raise EmailDeliveryError(
+            "Unable to send the staff invitation email."
+        ) from exc

@@ -1,5 +1,5 @@
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -19,7 +19,6 @@ from app.models.engineer_application import (
 from app.models.role import Role, UserRole
 from app.models.user import User
 from app.schemas.engineer_application import EngineerApplicationCreate
-
 
 ACTIVE_APPLICATION_STATUSES = ("pending", "under_review")
 ACTIVE_APPLICATION_INDEX = (
@@ -235,7 +234,7 @@ def decide_engineer_application(
 
     application.status = normalized_decision
     application.decision_by = decision_maker.id
-    application.decision_at = datetime.now(timezone.utc)
+    application.decision_at = datetime.now(UTC)
 
     db.add(
         EngineerApplicationReview(

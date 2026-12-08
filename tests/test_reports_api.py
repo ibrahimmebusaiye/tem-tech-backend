@@ -1,5 +1,5 @@
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import FastAPI
@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app.api.dependencies.auth import get_current_user
 from app.api.routes.reports import router as reports_router
-from app.core.roles import CUSTOMER, STAFF, MANAGER
+from app.core.roles import CUSTOMER, MANAGER, STAFF
 from app.database.session import engine, get_db
 from app.models.delivery import DispatchLocation, OrderDelivery
 from app.models.inventory_batch import InventoryBatch
@@ -17,7 +17,6 @@ from app.models.order import Order, OrderItem
 from app.models.product import Product
 from app.models.role import Role, UserRole
 from app.models.user import User
-
 
 # ---------------------------------------------------------
 # DATABASE FIXTURE
@@ -330,7 +329,7 @@ def test_order_report_date_filter(db, make_client):
             customer,
             "REPORT-DATE-OLD",
             created_at=datetime(
-                2026, 1, 5, tzinfo=timezone.utc
+                2026, 1, 5, tzinfo=UTC
             ),
         )
 
@@ -339,7 +338,7 @@ def test_order_report_date_filter(db, make_client):
             customer,
             "REPORT-DATE-NEW",
             created_at=datetime(
-                2026, 2, 5, tzinfo=timezone.utc
+                2026, 2, 5, tzinfo=UTC
             ),
         )
 
@@ -439,7 +438,7 @@ def test_inventory_report_calculates_active_reservations(
             product,
         )
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         db.add_all(
             [

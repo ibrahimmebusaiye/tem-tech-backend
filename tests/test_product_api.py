@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.permissions import get_current_user
@@ -12,17 +13,14 @@ from app.api.routes.products import router
 from app.core.roles import (
     CUSTOMER,
     ENGINEER,
-    STAFF,
     MANAGER,
-    ADMIN,
-    SUPER_ADMIN,
+    STAFF,
 )
 from app.database.session import get_db
 from app.models.engineer_application import EngineerApplication
 from app.models.product import Product
 from app.models.role import Role, UserRole
 from app.models.user import User
-from sqlalchemy import select
 
 
 @pytest.fixture

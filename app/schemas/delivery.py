@@ -1,10 +1,8 @@
-
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from datetime import datetime
-
 
 DeliveryMethod = Literal["home_delivery", "park_to_park"]
 
@@ -201,21 +199,48 @@ class PickupPointResponse(BaseModel):
     is_active: bool
 
 
+class DeliveryAvailabilityRequest(BaseModel):
+    """Customer-entered destination used to resolve configured coverage."""
+
+    country: str = Field(default="Nigeria", min_length=2, max_length=100)
+    state: str = Field(min_length=2, max_length=100)
+    lga: str = Field(min_length=2, max_length=100)
+    city: str = Field(min_length=2, max_length=100)
+    area: str | None = Field(default=None, max_length=150)
+
+
+class DeliveryAvailabilityResponse(BaseModel):
+    available: bool = True
+    zone: DeliveryZoneResponse
+    pickup_points: list[PickupPointResponse] = Field(default_factory=list)
+
+
 
 # ============================================================
 # DELIVERY QUOTATIONS
 # ============================================================
 
+
 class DeliveryQuoteCreate(BaseModel):
-    delivery_method: DeliveryMethod
+    # Optional for compatibility only. The backend always determines
+    # the actual delivery method from the matched delivery zone.
+    delivery_method: DeliveryMethod | None = None
 
     recipient_name: str = Field(min_length=2, max_length=180)
     recipient_phone: str = Field(min_length=7, max_length=30)
 
-    address_line: str = Field(min_length=5, max_length=255)
+    # Required by the backend only for home delivery.
+    address_line: str | None = Field(
+        default=None,
+        max_length=255,
+    )
+
     area: str | None = Field(default=None, max_length=150)
+
+    # City and LGA are separate location values.
     city: str = Field(min_length=2, max_length=100)
-    lga: str | None = Field(default=None, max_length=100)
+    lga: str = Field(min_length=2, max_length=100)
+
     state: str = Field(min_length=2, max_length=100)
     country: str = Field(default="Nigeria", max_length=100)
 
@@ -229,13 +254,17 @@ class DeliveryQuoteCreate(BaseModel):
         ge=-90,
         le=90,
     )
+
     destination_longitude: Decimal | None = Field(
         default=None,
         ge=-180,
         le=180,
     )
 
-    pickup_point_id: int | None = Field(default=None, gt=0)
+    pickup_point_id: int | None = Field(
+        default=None,
+        gt=0,
+    )
 
     @model_validator(mode="after")
     def validate_destination_coordinates(self):
@@ -249,6 +278,7 @@ class DeliveryQuoteCreate(BaseModel):
             )
 
         return self
+
 
 
 class ManualDeliveryQuoteSet(BaseModel):
@@ -317,3 +347,96 @@ class CustomerDeliveryQuoteResponse(DeliveryQuoteResponse):
         default=None,
         exclude=True,
     )
+
+# ============================================================
+# DELIVERY CITIES
+# ============================================================
+
+class DeliveryCityCreate(BaseModel):
+    country: str = Field(
+        default="Nigeria",
+        min_length=2,
+        max_length=100,
+    )
+    state: str = Field(
+        min_length=2,
+        max_length=100,
+    )
+    lga: str = Field(
+        min_length=2,
+        max_length=100,
+    )
+    city: str = Field(
+        min_length=2,
+        max_length=100,
+    )
+
+    latitude: Decimal | None = Field(
+        default=None,
+        ge=-90,
+        le=90,
+    )
+    longitude: Decimal | None = Field(
+        default=None,
+        ge=-180,
+        le=180,
+    )
+
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def validate_coordinate_pair(self):
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValueError(
+                "Latitude and longitude must be provided together."
+            )
+        return self
+
+
+class DeliveryCityUpdate(BaseModel):
+    country: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
+    state: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
+    lga: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
+    city: str | None = Field(
+        default=None,
+        min_length=2,
+        max_length=100,
+    )
+
+    latitude: Decimal | None = Field(
+        default=None,
+        ge=-90,
+        le=90,
+    )
+    longitude: Decimal | None = Field(
+        default=None,
+        ge=-180,
+        le=180,
+    )
+
+    is_active: bool | None = None
+
+
+class DeliveryCityResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    country: str
+    state: str
+    lga: str | None
+    city: str
+    latitude: Decimal | None
+    longitude: Decimal | None
+    is_active: bool

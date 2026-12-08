@@ -2,7 +2,6 @@
 import uuid
 
 import pytest
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -10,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import get_current_user
 from app.api.routes.enquiries import router as enquiries_router
-from app.core.roles import CUSTOMER, STAFF, MANAGER
+from app.core.roles import CUSTOMER, MANAGER, STAFF
 from app.database.session import engine, get_db
 from app.models.role import Role, UserRole
 from app.models.user import User

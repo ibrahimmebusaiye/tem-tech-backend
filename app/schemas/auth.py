@@ -5,6 +5,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class CustomerRegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     first_name: str = Field(min_length=2, max_length=100)
     last_name: str = Field(min_length=2, max_length=100)
     email: EmailStr
@@ -76,8 +78,11 @@ class CustomerResponse(BaseModel):
 
 
 class CustomerLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+    mfa_code: str | None = Field(default=None, min_length=6, max_length=32)
 
     @field_validator("email")
     @classmethod
@@ -89,8 +94,11 @@ class LoginResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     roles: list[str]
+    mfa_setup_required: bool = False
 
 class EmailVerificationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
 
     @field_validator("email")
@@ -100,6 +108,8 @@ class EmailVerificationRequest(BaseModel):
 
 
 class EmailVerificationConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
     code: str = Field(pattern=r"^\d{6}$")
 
@@ -123,3 +133,20 @@ class AuthenticatedUserResponse(BaseModel):
     is_active: bool
     is_email_verified: bool
     roles: list[str]
+
+
+class MFAConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class MFASetupResponse(BaseModel):
+    secret: str
+    otpauth_uri: str
+    message: str
+
+
+class MFARecoveryCodesResponse(BaseModel):
+    enabled: bool
+    recovery_codes: list[str]
+    message: str

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 from jwt.exceptions import InvalidTokenError
@@ -11,7 +11,7 @@ def create_access_token(
     session_id: str,
     token_jti: str,
 ) -> str:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     expires_at = now + timedelta(
         minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES
@@ -24,11 +24,13 @@ def create_access_token(
         "iat": now,
         "exp": expires_at,
         "type": "access",
+        "iss": settings.JWT_ISSUER,
+        "aud": settings.JWT_AUDIENCE,
     }
 
     return jwt.encode(
         payload,
-        settings.JWT_SECRET_KEY,
+        settings.JWT_SECRET_KEY.get_secret_value(),
         algorithm=settings.JWT_ALGORITHM,
     )
 
@@ -36,8 +38,10 @@ def create_access_token(
 def decode_access_token(token: str) -> dict:
     payload = jwt.decode(
         token,
-        settings.JWT_SECRET_KEY,
+        settings.JWT_SECRET_KEY.get_secret_value(),
         algorithms=[settings.JWT_ALGORITHM],
+        issuer=settings.JWT_ISSUER,
+        audience=settings.JWT_AUDIENCE,
         options={
             "require": [
                 "sub",
@@ -45,6 +49,8 @@ def decode_access_token(token: str) -> dict:
                 "jti",
                 "iat",
                 "exp",
+                "iss",
+                "aud",
             ],
         },
     )

@@ -2,7 +2,6 @@
 import uuid
 
 import pytest
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -124,7 +123,7 @@ def test_role_update_leaves_exactly_one_staff_role(db):
     manager = create_test_user(
         db,
         "role-actor-test@example.com",
-        MANAGER,
+        SUPER_ADMIN,
     )
 
     target = create_test_user(

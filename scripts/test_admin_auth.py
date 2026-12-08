@@ -1,7 +1,7 @@
 
+import getpass
 import sys
 from pathlib import Path
-import getpass
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -39,7 +39,7 @@ def main():
         print("Active:", user.is_active)
         print("Email verified:", user.is_email_verified)
 
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - diagnostic script reports unexpected failures
         print("\nAUTHENTICATION FAILED")
         print("Error type:", type(exc).__name__)
         print("Error message:", str(exc))

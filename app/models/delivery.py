@@ -442,3 +442,83 @@ class DeliveryTrackingEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class DeliveryCity(Base):
+    """Admin-managed Nigerian cities and their reference coordinates."""
+
+    __tablename__ = "delivery_cities"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "country",
+            "state",
+            "lga",
+            "city",
+            name="uq_delivery_cities_country_state_lga_city",
+        ),
+        CheckConstraint(
+            "(latitude IS NULL AND longitude IS NULL) OR "
+            "(latitude IS NOT NULL AND longitude IS NOT NULL)",
+            name="ck_delivery_cities_coordinate_pair",
+        ),
+        Index(
+            "ix_delivery_cities_state_lga_active",
+            "state",
+            "lga",
+            "is_active",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    country: Mapped[str] = mapped_column(
+        String(100),
+        default="Nigeria",
+        server_default="Nigeria",
+        nullable=False,
+    )
+
+    state: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    lga: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    city: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    latitude: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 7),
+        nullable=True,
+    )
+
+    longitude: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 7),
+        nullable=True,
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True,
+        server_default="true",
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+

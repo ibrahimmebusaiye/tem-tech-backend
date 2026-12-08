@@ -73,3 +73,5 @@ class EngineerApplicationDecisionResponse(BaseModel):
     decision_by: int | None
 
     model_config = ConfigDict(from_attributes=True)
+class EngineerApplicationSuspendRequest(BaseModel):
+    reason: str = Field(min_length=10, max_length=1000)

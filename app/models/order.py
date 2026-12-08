@@ -1,24 +1,33 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
 
+if TYPE_CHECKING:
+    from app.models.delivery import OrderDelivery
 
 class Order(Base):
     __tablename__ = "orders"
 
     __table_args__ = (
+        Index("ix_orders_customer_created", "customer_id", "created_at", "id"),
+        Index("ix_orders_status_created", "status", "created_at"),
+        Index("ix_orders_payment_status_created", "payment_status", "created_at"),
+        UniqueConstraint("checkout_idempotency_key", name="uq_orders_checkout_idempotency_key"),
         CheckConstraint(
             "payment_status IN "
             "('unpaid', 'pending', 'paid', 'failed', "
@@ -28,6 +37,8 @@ class Order(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
+
+    checkout_idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     order_number: Mapped[str] = mapped_column(
         String(40), unique=True, index=True, nullable=False

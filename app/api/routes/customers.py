@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.permissions import require_permission
-from app.core.permissions import CUSTOMER_VIEW, CUSTOMER_MANAGE
+from app.core.permissions import CUSTOMER_MANAGE, CUSTOMER_VIEW
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.customer import (
@@ -19,7 +19,6 @@ from app.services.customer_service import (
     list_customers,
     update_customer,
 )
-
 
 router = APIRouter(
     prefix="/customers",
@@ -64,12 +63,14 @@ def get_customer_stats(
 )
 def get_customer_order_history(
     customer_id: int,
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     current_user: User = Depends(
         require_permission(CUSTOMER_VIEW)
     ),
     db: Session = Depends(get_db),
 ):
-    orders = get_customer_orders(db, customer_id)
+    orders = get_customer_orders(db, customer_id, skip=skip, limit=limit)
 
     if orders is None:
         raise HTTPException(
@@ -119,6 +120,7 @@ def update_customer_profile(
             db,
             customer_id,
             payload,
+            actor_user_id=current_user.id,
         )
 
     except ValueError as exc:

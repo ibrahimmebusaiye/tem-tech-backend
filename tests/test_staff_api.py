@@ -1,5 +1,4 @@
 import pytest
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -7,10 +6,10 @@ from sqlalchemy import select
 from app.api.dependencies.auth import get_current_user
 from app.api.routes.staff import router as staff_router
 from app.core.roles import (
-    CUSTOMER,
-    STAFF,
-    MANAGER,
     ADMIN,
+    CUSTOMER,
+    MANAGER,
+    STAFF,
     SUPER_ADMIN,
 )
 from app.database.session import engine, get_db
@@ -91,7 +90,6 @@ def staff_payload(role, email):
         "first_name": "New",
         "last_name": "Account",
         "email": email,
-        "password": "StrongTestPassword123!",
         "role": role,
     }
 
@@ -230,13 +228,7 @@ def test_super_admin_can_create_managed_accounts(
     db,
     make_client,
     target_role,
-    monkeypatch,
 ):
-    monkeypatch.setattr(
-        "app.services.staff_service.send_staff_invitation_email",
-        lambda **kwargs: None,
-    )
-
     super_admin = create_test_user(
         db,
         "api-super-admin-create-test@example.com",

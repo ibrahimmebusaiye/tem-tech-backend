@@ -17,8 +17,8 @@ from app.schemas.enquiry import (
     EnquiryDetailResponse,
     EnquiryListResponse,
     EnquiryMessageCreate,
-    EnquiryStatusUpdate,
     EnquiryResponse,
+    EnquiryStatusUpdate,
 )
 from app.services.enquiry_service import (
     assign_enquiry,
@@ -29,7 +29,6 @@ from app.services.enquiry_service import (
     reply_to_enquiry,
     update_enquiry_status,
 )
-
 
 router = APIRouter(
     prefix="/enquiries",
@@ -76,8 +75,8 @@ def get_my_enquiries(
     ),
     db: Session = Depends(get_db),
 ):
-    from app.services.permission_service import user_has_permission
     from app.core.permissions import ENQUIRY_VIEW_OWN
+    from app.services.permission_service import user_has_permission
 
     if not user_has_permission(
         db,
@@ -208,6 +207,7 @@ def change_enquiry_status(
             db,
             enquiry_id,
             payload.status,
+            actor_user_id=current_user.id,
         )
     except ValueError as exc:
         raise HTTPException(
@@ -241,6 +241,7 @@ def change_enquiry_assignment(
             db,
             enquiry_id,
             payload.assigned_to_id,
+            actor_user_id=current_user.id,
         )
     except ValueError as exc:
         raise HTTPException(

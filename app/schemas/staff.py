@@ -1,5 +1,5 @@
-from datetime import datetime
 import re
+from datetime import datetime
 
 from pydantic import (
     BaseModel,
@@ -9,7 +9,10 @@ from pydantic import (
     field_validator,
 )
 
+
 class StaffCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     first_name: str = Field(min_length=1, max_length=100)
     last_name: str = Field(min_length=1, max_length=100)
     email: EmailStr
@@ -18,6 +21,8 @@ class StaffCreate(BaseModel):
 
 
 class StaffActivationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     token: str = Field(min_length=20, max_length=512)
     password: str = Field(min_length=12, max_length=128)
 
@@ -43,6 +48,8 @@ class StaffActivationResponse(BaseModel):
 
 
 class StaffUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     first_name: str | None = Field(default=None, min_length=1, max_length=100)
     last_name: str | None = Field(default=None, min_length=1, max_length=100)
     phone: str | None = Field(default=None, max_length=30)

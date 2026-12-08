@@ -1,6 +1,7 @@
 import hashlib
+import html
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 from sqlalchemy import select
@@ -8,25 +9,36 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.roles import STAFF, MANAGER, ADMIN
+from app.core.roles import ADMIN, MANAGER, STAFF, SUPER_ADMIN
 from app.models.role import Role, UserRole
-from app.models.user import User
 from app.models.staff_invitation import StaffInvitation
+from app.models.user import User
+from app.models.user_session import UserSession
 from app.schemas.staff import StaffCreate, StaffUpdate
-from app.services.email_delivery_service import send_staff_invitation_email
+from app.services.audit_service import record_audit_event
+from app.services.notification_service import enqueue_email
 from app.services.security import hash_password
-
 
 MANAGED_ROLES = {STAFF, MANAGER, ADMIN}
 INVITATION_EXPIRY_HOURS = 24
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _hash_invitation_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _actor_roles(db: Session, user_id: int) -> set[str]:
+    return set(
+        db.scalars(
+            select(Role.name)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .where(UserRole.user_id == user_id)
+        ).all()
+    )
 
 
 def _staff_role_name(db: Session, user_id: int) -> str | None:
@@ -55,13 +67,15 @@ def _staff_response_data(db: Session, user: User) -> dict:
     }
 
 
-def list_staff(db: Session) -> list[dict]:
+def list_staff(db: Session, skip: int = 0, limit: int = 50) -> list[dict]:
     users = db.scalars(
         select(User)
         .join(UserRole, UserRole.user_id == User.id)
         .join(Role, Role.id == UserRole.role_id)
         .where(Role.name.in_(MANAGED_ROLES))
-        .order_by(User.created_at.desc())
+        .order_by(User.created_at.desc(), User.id.desc())
+        .offset(skip)
+        .limit(limit)
     ).unique().all()
 
     return [_staff_response_data(db, user) for user in users]
@@ -78,6 +92,10 @@ def get_staff(db: Session, user_id: int) -> dict | None:
 
 def create_staff(db: Session, data: StaffCreate, invited_by_user_id: int) -> dict:
     email = str(data.email).strip().lower()
+    actor_roles = _actor_roles(db, invited_by_user_id)
+
+    if SUPER_ADMIN not in actor_roles:
+        raise PermissionError("Only Super Admin can create staff accounts.")
 
     if data.role not in MANAGED_ROLES:
         raise ValueError("The requested account role is not allowed.")
@@ -128,10 +146,23 @@ def create_staff(db: Session, data: StaffCreate, invited_by_user_id: int) -> dic
         db.add(invitation)
         db.flush()
 
-        send_staff_invitation_email(
-            recipient_email=user.email,
-            first_name=user.first_name,
-            activation_url=activation_url,
+        record_audit_event(
+            db,
+            actor_user_id=invited_by_user_id,
+            action="staff.invited",
+            entity_type="user",
+            entity_id=user.id,
+            details={"assigned_role": data.role},
+        )
+
+        safe_first_name = html.escape(user.first_name)
+        safe_activation_url = html.escape(activation_url, quote=True)
+        enqueue_email(
+            db,
+            user.email,
+            "TEM-TECH staff account invitation",
+            f"Hello {user.first_name}, activate your TEM-TECH staff account using this link: {activation_url}. The link expires in 24 hours.",
+            f'<p>Hello {safe_first_name},</p><p>You have been invited to join TEM-TECH Communication.</p><p><a href="{safe_activation_url}">Activate your staff account</a></p><p>This invitation expires in 24 hours.</p>',
         )
 
         db.commit()
@@ -214,6 +245,9 @@ def update_staff(
     if user is None or _staff_role_name(db, user_id) is None:
         return None
 
+    actor_roles = _actor_roles(db, acting_user_id)
+    is_super_admin = SUPER_ADMIN in actor_roles
+
     changes = data.model_dump(exclude_unset=True)
     new_role_name = changes.pop("role", None)
     new_active_status = changes.get("is_active")
@@ -221,9 +255,11 @@ def update_staff(
     if user_id == acting_user_id:
         if new_role_name is not None:
             raise ValueError("You cannot change your own staff role.")
-
         if new_active_status is False:
             raise ValueError("You cannot deactivate your own account.")
+
+    if not is_super_admin:
+        raise PermissionError("Only Super Admin can manage staff accounts.")
 
     if new_active_status is True and not user.is_email_verified:
         raise ValueError(
@@ -236,6 +272,9 @@ def update_staff(
 
     try:
         if new_role_name is not None:
+            if not is_super_admin:
+                raise PermissionError("Only Super Admin can change account roles.")
+
             if new_role_name not in MANAGED_ROLES:
                 raise ValueError(
                     "The requested account role is not allowed."
@@ -266,6 +305,34 @@ def update_staff(
                     db.delete(extra_assignment)
             else:
                 db.add(UserRole(user_id=user.id, role_id=new_role.id))
+
+        record_audit_event(
+            db,
+            actor_user_id=acting_user_id,
+            action="staff.updated",
+            entity_type="user",
+            entity_id=user.id,
+            details={
+                "changed_fields": sorted(changes.keys()) + (
+                    ["role"] if new_role_name is not None else []
+                ),
+                "assigned_role": new_role_name,
+                "is_active": user.is_active,
+            },
+        )
+
+        if new_active_status is False:
+            now = _utcnow()
+            active_sessions = db.scalars(
+                select(UserSession).where(
+                    UserSession.user_id == user.id,
+                    UserSession.revoked_at.is_(None),
+                )
+            ).all()
+            for active_session in active_sessions:
+                active_session.revoked_at = now
+                active_session.refresh_token_hash = None
+                active_session.previous_refresh_token_hash = None
 
         db.commit()
         db.refresh(user)

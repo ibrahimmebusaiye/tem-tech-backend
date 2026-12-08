@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -12,16 +12,22 @@ from app.models.engineer_application import (
 )
 from app.models.role import Role, UserRole
 from app.models.user import User
-from app.schemas.engineer_application import EngineerApplicationCreate
-
+from app.schemas.engineer_application import (
+    EngineerApplicationCreate,
+    EngineerApplicationDecisionCreate,
+    EngineerApplicationReviewCreate,
+)
+from app.services.analytics_service import record_server_event
+from app.services.audit_service import record_audit_event
+from app.services.notification_service import create_notification, enqueue_email
 
 ACTIVE_APPLICATION_STATUSES = {"pending", "under_review"}
 REVIEWER_ROLES = {STAFF, MANAGER, ADMIN, SUPER_ADMIN}
-DECISION_ROLES = {MANAGER, ADMIN, SUPER_ADMIN}
+DECISION_ROLES = {ADMIN, SUPER_ADMIN}
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _get_actor_roles(db: Session, actor_id: int) -> set[str]:
@@ -126,6 +132,15 @@ def submit_engineer_application(
                 )
             )
 
+        record_audit_event(
+            db,
+            actor_user_id=user.id,
+            action="engineer_application.submitted",
+            entity_type="engineer_application",
+            entity_id=application.id,
+            details={"evidence_count": len(evidence_metadata)},
+        )
+        record_server_event(db, "engineer_application_submitted", "/engineer-application", user_id=user.id)
         db.commit()
         db.refresh(application)
         return application
@@ -144,14 +159,18 @@ def submit_engineer_application(
 def list_engineer_applications_for_review(
     db: Session,
     status_filter: str | None = None,
+    skip: int = 0,
+    limit: int = 50,
 ) -> list[EngineerApplication]:
     statement = select(EngineerApplication).order_by(
-        EngineerApplication.submitted_at.desc()
+        EngineerApplication.submitted_at.desc(),
+        EngineerApplication.id.desc(),
     )
 
     if status_filter:
         statement = statement.where(EngineerApplication.status == status_filter)
 
+    statement = statement.offset(skip).limit(limit)
     return list(db.execute(statement).scalars().all())
 
 
@@ -187,6 +206,15 @@ def start_engineer_application_review(
         actor_role=actor_role,
         action="screening_started",
         notes=payload.notes,
+    )
+    record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        actor_role=actor_role,
+        action="engineer_application.screening_started",
+        entity_type="engineer_application",
+        entity_id=application.id,
+        details={},
     )
 
     db.commit()
@@ -254,6 +282,75 @@ def decide_engineer_application(
                     role_id=engineer_role.id,
                 )
             )
+
+    record_audit_event(
+        db,
+        actor_user_id=actor.id,
+        actor_role=actor_role,
+        action=f"engineer_application.{decision}",
+        entity_type="engineer_application",
+        entity_id=application.id,
+        details={"decision": decision},
+    )
+    applicant = db.get(User, application.user_id)
+    if applicant is not None:
+        create_notification(db, applicant.id, "engineer_application_decision", "Engineer application updated", f"Your engineer application has been {decision}.", {"application_id": application.id, "status": decision})
+        safe_status = decision
+        enqueue_email(db, applicant.email, "TEM-TECH engineer application update", f"Your engineer application has been {safe_status}.", f"<p>Your engineer application has been <strong>{safe_status}</strong>.</p>")
+
+    db.commit()
+    db.refresh(application)
+    return application
+
+def suspend_engineer_application(db: Session, application_id: int, actor: User, reason: str) -> EngineerApplication:
+    from app.models.user_session import UserSession
+    from app.services.notification_service import create_notification, enqueue_email
+
+    application = db.scalar(
+        select(EngineerApplication).where(EngineerApplication.id == application_id).with_for_update()
+    )
+    if application is None:
+        raise LookupError("Engineer application not found.")
+    if application.status != "approved":
+        raise ValueError("Only an approved engineer application can be suspended.")
+
+    user_id = application.user_id
+    approved_applications = db.scalars(
+        select(EngineerApplication).where(
+            EngineerApplication.user_id == user_id,
+            EngineerApplication.status == "approved",
+        ).with_for_update()
+    ).all()
+    now = _utcnow()
+    for approved_application in approved_applications:
+        approved_application.status = "suspended"
+        approved_application.updated_at = now
+        _add_review_record(
+            db,
+            application_id=approved_application.id,
+            actor_id=actor.id,
+            actor_role=_get_primary_actor_role(db, actor.id),
+            action="suspended",
+            notes=reason,
+        )
+
+    engineer_role = db.scalar(select(Role).where(Role.name == ENGINEER))
+    if engineer_role is not None:
+        assignment = db.scalar(select(UserRole).where(UserRole.user_id == user_id, UserRole.role_id == engineer_role.id).with_for_update())
+        if assignment is not None:
+            db.delete(assignment)
+
+    active_sessions = db.scalars(select(UserSession).where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None)).with_for_update()).all()
+    for session in active_sessions:
+        session.revoked_at = now
+        session.refresh_token_hash = None
+        session.previous_refresh_token_hash = None
+
+    record_audit_event(db, actor_user_id=actor.id, action="engineer_application.suspended", entity_type="engineer_application", entity_id=application.id, details={"reason": reason, "revoked_sessions": len(active_sessions)})
+    applicant = db.get(User, user_id)
+    if applicant is not None:
+        create_notification(db, applicant.id, "engineer_access_suspended", "Engineer access suspended", "Your engineer purchasing access has been suspended. Contact TEM-TECH support for assistance.", {"application_id": application.id, "status": "suspended"})
+        enqueue_email(db, applicant.email, "TEM-TECH engineer access update", "Your engineer purchasing access has been suspended. Please contact TEM-TECH support.", "<p>Your engineer purchasing access has been suspended.</p><p>Please contact TEM-TECH support for assistance.</p>")
 
     db.commit()
     db.refresh(application)

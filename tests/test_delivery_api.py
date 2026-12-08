@@ -1,12 +1,11 @@
 import pytest
-
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app.api.dependencies.auth import get_current_user
 from app.api.routes.delivery import router as delivery_router
-from app.core.roles import CUSTOMER, STAFF, MANAGER
+from app.core.roles import CUSTOMER, MANAGER, STAFF
 from app.database.session import engine, get_db
 from app.models.delivery import DeliveryZone, PickupPoint
 from app.models.role import Role, UserRole

@@ -1,104 +1,91 @@
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import case, distinct, func, select
 from sqlalchemy.orm import Session
 
-from app.models.user import User
-from app.models.role import Role, UserRole
-from app.models.order import Order
-from app.models.product import Product
+from app.models.contact_message import ContactMessage
 from app.models.engineer_application import EngineerApplication
 from app.models.enquiry import Enquiry
-
-
-def _count(db: Session, model, condition=None) -> int:
-    statement = select(func.count()).select_from(model)
-
-    if condition is not None:
-        statement = statement.where(condition)
-
-    return int(db.scalar(statement) or 0)
+from app.models.order import Order
+from app.models.product import Product
+from app.models.repair_request import RepairRequest
+from app.models.role import Role, UserRole
+from app.models.user import User
+from app.services.analytics_service import get_analytics_overview
+from app.services.dashboard_service import _low_stock_product_count
+from app.services.reporting_service import get_finance_report
 
 
 def _grouped_counts(db: Session, model, column) -> dict:
     rows = db.execute(
-        select(column, func.count())
-        .select_from(model)
-        .group_by(column)
-        .order_by(column)
+        select(column, func.count()).select_from(model).group_by(column).order_by(column)
     ).all()
-
-    return {
-        str(value): int(count)
-        for value, count in rows
-    }
+    return {str(value): int(count) for value, count in rows}
 
 
 def get_super_admin_overview(db: Session) -> dict:
-    role_rows = db.execute(
+    """Use bounded aggregate queries rather than issuing a query per counter."""
+    user_totals = db.execute(
         select(
-            Role.name,
-            func.count(UserRole.user_id),
+            func.count(User.id),
+            func.coalesce(func.sum(case((User.is_active.is_(True), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((User.is_active.is_(False), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((User.is_email_verified.is_(True), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((User.is_email_verified.is_(False), 1), else_=0)), 0),
         )
-        .outerjoin(
-            UserRole,
-            UserRole.role_id == Role.id,
-        )
+    ).one()
+
+    role_rows = db.execute(
+        select(Role.name, func.count(distinct(UserRole.user_id)))
+        .outerjoin(UserRole, UserRole.role_id == Role.id)
         .group_by(Role.name)
         .order_by(Role.name)
     ).all()
 
-    users_by_role = {
-        role_name: int(count)
-        for role_name, count in role_rows
-    }
+    product_totals = db.execute(
+        select(
+            func.count(Product.id),
+            func.coalesce(func.sum(case((Product.is_active.is_(True), 1), else_=0)), 0),
+            func.coalesce(func.sum(case((Product.is_active.is_(False), 1), else_=0)), 0),
+        )
+    ).one()
 
     return {
         "users": {
-            "total": _count(db, User),
-            "active": _count(
-                db, User, User.is_active.is_(True)
-            ),
-            "inactive": _count(
-                db, User, User.is_active.is_(False)
-            ),
-            "verified": _count(
-                db, User, User.is_email_verified.is_(True)
-            ),
-            "unverified": _count(
-                db, User, User.is_email_verified.is_(False)
-            ),
-            "by_role": users_by_role,
+            "total": int(user_totals[0] or 0),
+            "active": int(user_totals[1] or 0),
+            "inactive": int(user_totals[2] or 0),
+            "verified": int(user_totals[3] or 0),
+            "unverified": int(user_totals[4] or 0),
+            "by_role": {role: int(count) for role, count in role_rows},
         },
         "orders": {
-            "total": _count(db, Order),
-            "by_status": _grouped_counts(
-                db, Order, Order.status
-            ),
-            "by_payment_status": _grouped_counts(
-                db, Order, Order.payment_status
-            ),
+            "total": int(db.scalar(select(func.count(Order.id))) or 0),
+            "by_status": _grouped_counts(db, Order, Order.status),
+            "by_payment_status": _grouped_counts(db, Order, Order.payment_status),
         },
         "products": {
-            "total": _count(db, Product),
-            "active": _count(
-                db, Product, Product.is_active.is_(True)
-            ),
-            "inactive": _count(
-                db, Product, Product.is_active.is_(False)
-            ),
+            "total": int(product_totals[0] or 0),
+            "active": int(product_totals[1] or 0),
+            "inactive": int(product_totals[2] or 0),
         },
         "engineer_applications": {
-            "total": _count(db, EngineerApplication),
-            "by_status": _grouped_counts(
-                db,
-                EngineerApplication,
-                EngineerApplication.status,
-            ),
+            "total": int(db.scalar(select(func.count(EngineerApplication.id))) or 0),
+            "by_status": _grouped_counts(db, EngineerApplication, EngineerApplication.status),
         },
         "enquiries": {
-            "total": _count(db, Enquiry),
-            "by_status": _grouped_counts(
-                db, Enquiry, Enquiry.status
-            ),
+            "total": int(db.scalar(select(func.count(Enquiry.id))) or 0),
+            "by_status": _grouped_counts(db, Enquiry, Enquiry.status),
         },
+        "repair_requests": {
+            "total": int(db.scalar(select(func.count(RepairRequest.id))) or 0),
+            "by_status": _grouped_counts(db, RepairRequest, RepairRequest.status),
+        },
+        "contact_messages": {
+            "total": int(db.scalar(select(func.count(ContactMessage.id))) or 0),
+            "by_status": _grouped_counts(db, ContactMessage, ContactMessage.status),
+        },
+        "inventory": {"low_stock_products": _low_stock_product_count(db)},
+        "finance_summary": get_finance_report(db, date_from=datetime.now(UTC) - timedelta(days=30)),
+        "analytics_summary": get_analytics_overview(db, days=30),
     }

@@ -5,7 +5,6 @@ from app.api.dependencies.auth import get_current_user
 from app.models.user import User
 from app.schemas.auth import CustomerResponse
 
-
 router = APIRouter(prefix="/users", tags=["Users"])
 
 

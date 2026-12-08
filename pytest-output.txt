@@ -1,0 +1,2108 @@
+...................FFFFFFFFFF........FFFFFFFFFFFFFF........FFFFFFFFFFEE. [ 50%]
+EEEE.F.F.....FFFFFFFFFFF...FFFFFFFF.............................FFFFF.   [100%]
+=================================== ERRORS ====================================
+_____________ ERROR at setup of test_customer_can_access_products _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC6447EBA0>
+customer_user = None
+
+    @pytest.fixture
+    def client(db, customer_user):
+>       assert customer_user is not None, "No customer account found."
+E       AssertionError: No customer account found.
+E       assert None is not None
+
+tests\test_permission_api.py:39: AssertionError
+____________ ERROR at setup of test_customer_cannot_access_finance ____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65A0EAD0>
+customer_user = None
+
+    @pytest.fixture
+    def client(db, customer_user):
+>       assert customer_user is not None, "No customer account found."
+E       AssertionError: No customer account found.
+E       assert None is not None
+
+tests\test_permission_api.py:39: AssertionError
+______________ ERROR at setup of test_customer_can_view_products ______________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65BFD0F0>
+
+    @pytest.fixture
+    def customer_user_id(db):
+        """Find an existing customer account without modifying the database."""
+    
+        user_id = db.scalar(
+            select(UserRole.user_id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(Role.name == CUSTOMER)
+            .limit(1)
+        )
+    
+>       assert user_id is not None, "No customer account found in the database."
+E       AssertionError: No customer account found in the database.
+E       assert None is not None
+
+tests\test_permissions.py:36: AssertionError
+____________ ERROR at setup of test_customer_cannot_view_finances _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65BFD350>
+
+    @pytest.fixture
+    def customer_user_id(db):
+        """Find an existing customer account without modifying the database."""
+    
+        user_id = db.scalar(
+            select(UserRole.user_id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(Role.name == CUSTOMER)
+            .limit(1)
+        )
+    
+>       assert user_id is not None, "No customer account found in the database."
+E       AssertionError: No customer account found in the database.
+E       assert None is not None
+
+tests\test_permissions.py:36: AssertionError
+______ ERROR at setup of test_customer_permissions_are_returned_as_a_set ______
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64923E30>
+
+    @pytest.fixture
+    def customer_user_id(db):
+        """Find an existing customer account without modifying the database."""
+    
+        user_id = db.scalar(
+            select(UserRole.user_id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(Role.name == CUSTOMER)
+            .limit(1)
+        )
+    
+>       assert user_id is not None, "No customer account found in the database."
+E       AssertionError: No customer account found in the database.
+E       assert None is not None
+
+tests\test_permissions.py:36: AssertionError
+_____________ ERROR at setup of test_unknown_permission_is_denied _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC649A17B0>
+
+    @pytest.fixture
+    def customer_user_id(db):
+        """Find an existing customer account without modifying the database."""
+    
+        user_id = db.scalar(
+            select(UserRole.user_id)
+            .join(Role, Role.id == UserRole.role_id)
+            .where(Role.name == CUSTOMER)
+            .limit(1)
+        )
+    
+>       assert user_id is not None, "No customer account found in the database."
+E       AssertionError: No customer account found in the database.
+E       assert None is not None
+
+tests\test_permissions.py:36: AssertionError
+================================== FAILURES ===================================
+___________________ test_customer_cannot_view_customer_list ___________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64257B60>
+make_client = <function make_client.<locals>.create_client at 0x000001EC644347D0>
+
+    def test_customer_cannot_view_customer_list(db, make_client):
+>       customer = create_test_user(
+            db,
+            "customer-denied@example.com",
+            CUSTOMER,
+        )
+
+tests\test_customer_api.py:89: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64257B60>
+email = 'customer-denied@example.com', role_name = 'customer', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+______________________ test_staff_can_view_customer_list ______________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64485450>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64914460>
+
+    def test_staff_can_view_customer_list(db, make_client):
+>       staff = create_test_user(
+            db,
+            "staff-customer-view@example.com",
+            STAFF,
+        )
+
+tests\test_customer_api.py:102: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64485450>
+email = 'staff-customer-view@example.com', role_name = 'staff', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+________________________ test_customer_search_by_email ________________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC644851D0>
+make_client = <function make_client.<locals>.create_client at 0x000001EC649145C0>
+
+    def test_customer_search_by_email(db, make_client):
+>       staff = create_test_user(
+            db,
+            "staff-search@example.com",
+            STAFF,
+        )
+
+tests\test_customer_api.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC644851D0>
+email = 'staff-search@example.com', role_name = 'staff', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+____________________ test_staff_can_view_customer_profile _____________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC643DC640>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64914720>
+
+    def test_staff_can_view_customer_profile(db, make_client):
+>       staff = create_test_user(
+            db,
+            "staff-profile@example.com",
+            STAFF,
+        )
+
+tests\test_customer_api.py:160: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC643DC640>
+email = 'staff-profile@example.com', role_name = 'staff', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+____________________ test_non_customer_profile_returns_404 ____________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC643DE520>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64914CA0>
+
+    def test_non_customer_profile_returns_404(db, make_client):
+>       staff = create_test_user(
+            db,
+            "staff-target@example.com",
+            STAFF,
+        )
+
+tests\test_customer_api.py:182: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC643DE520>
+email = 'staff-target@example.com', role_name = 'staff', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+______________________ test_staff_cannot_update_customer ______________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC642EF650>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64914460>
+
+    def test_staff_cannot_update_customer(db, make_client):
+>       staff = create_test_user(
+            db,
+            "staff-update-denied@example.com",
+            STAFF,
+        )
+
+tests\test_customer_api.py:203: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC642EF650>
+email = 'staff-update-denied@example.com', role_name = 'staff', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+______________________ test_manager_can_update_customer _______________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC6449A030>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64915220>
+
+    def test_manager_can_update_customer(db, make_client):
+>       manager = create_test_user(
+            db,
+            "manager-update@example.com",
+            MANAGER,
+        )
+
+tests\test_customer_api.py:225: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC6449A030>
+email = 'manager-update@example.com', role_name = 'manager', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+____________________ test_manager_can_deactivate_customer _____________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC6449A580>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64914250>
+
+    def test_manager_can_deactivate_customer(db, make_client):
+>       manager = create_test_user(
+            db,
+            "manager-deactivate@example.com",
+            MANAGER,
+        )
+
+tests\test_customer_api.py:252: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC6449A580>
+email = 'manager-deactivate@example.com', role_name = 'manager', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+__________________ test_customer_order_history_returns_list ___________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64582F50>
+make_client = <function make_client.<locals>.create_client at 0x000001EC649157A0>
+
+    def test_customer_order_history_returns_list(db, make_client):
+>       staff = create_test_user(
+            db,
+            "staff-order-history@example.com",
+            STAFF,
+        )
+
+tests\test_customer_api.py:275: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64582F50>
+email = 'staff-order-history@example.com', role_name = 'staff', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+______________________ test_customer_statistics_endpoint ______________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64581D50>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64915380>
+
+    def test_customer_statistics_endpoint(db, make_client):
+>       manager = create_test_user(
+            db,
+            "manager-statistics@example.com",
+            MANAGER,
+        )
+
+tests\test_customer_api.py:297: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64581D50>
+email = 'manager-statistics@example.com', role_name = 'manager', active = True
+
+    def create_test_user(db, email, role_name, active=True):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_customer_api.py:40: AssertionError
+________________ test_customer_can_create_and_view_own_enquiry ________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B04950>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65A766C0>
+
+    def test_customer_can_create_and_view_own_enquiry(db, make_client):
+>       customer = create_test_user(
+            db,
+            "enquiry-create-test@example.com",
+            CUSTOMER,
+        )
+
+tests\test_enquiry_api.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B04950>
+email = 'enquiry-create-test@example.com', role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'customer' is missing.
+E       assert None is not None
+
+tests\test_enquiry_api.py:41: AssertionError
+_____________ test_customer_cannot_view_another_customers_enquiry _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B05150>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64985DD0>
+
+    def test_customer_cannot_view_another_customers_enquiry(
+        db,
+        make_client,
+    ):
+>       first_customer = create_test_user(
+            db,
+            "enquiry-owner-test@example.com",
+            CUSTOMER,
+        )
+
+tests\test_enquiry_api.py:138: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B05150>
+email = 'enquiry-owner-test@example.com', role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'customer' is missing.
+E       assert None is not None
+
+tests\test_enquiry_api.py:41: AssertionError
+_______________ test_customer_cannot_access_staff_enquiry_list ________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B05B50>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64985A60>
+
+    def test_customer_cannot_access_staff_enquiry_list(
+        db,
+        make_client,
+    ):
+>       customer = create_test_user(
+            db,
+            "enquiry-staff-list-test@example.com",
+            CUSTOMER,
+        )
+
+tests\test_enquiry_api.py:167: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B05B50>
+email = 'enquiry-staff-list-test@example.com', role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'customer' is missing.
+E       assert None is not None
+
+tests\test_enquiry_api.py:41: AssertionError
+_____________ test_customer_can_reply_and_reopen_waiting_enquiry ______________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B06550>
+make_client = <function make_client.<locals>.create_client at 0x000001EC64984E00>
+
+    def test_customer_can_reply_and_reopen_waiting_enquiry(
+        db,
+        make_client,
+    ):
+>       customer = create_test_user(
+            db,
+            "enquiry-reply-customer@example.com",
+            CUSTOMER,
+        )
+
+tests\test_enquiry_api.py:183: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B06550>
+email = 'enquiry-reply-customer@example.com', role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'customer' is missing.
+E       assert None is not None
+
+tests\test_enquiry_api.py:41: AssertionError
+_________________ test_staff_can_view_and_reply_to_enquiries __________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B06F50>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65ABBED0>
+
+    def test_staff_can_view_and_reply_to_enquiries(db, make_client):
+>       customer = create_test_user(
+            db,
+            "enquiry-staff-reply-customer@example.com",
+            CUSTOMER,
+        )
+
+tests\test_enquiry_api.py:222: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B06F50>
+email = 'enquiry-staff-reply-customer@example.com', role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'customer' is missing.
+E       assert None is not None
+
+tests\test_enquiry_api.py:41: AssertionError
+______________ test_staff_can_assign_enquiry_to_authorized_staff ______________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64963B50>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65AB9220>
+
+    def test_staff_can_assign_enquiry_to_authorized_staff(
+        db,
+        make_client,
+    ):
+>       customer = create_test_user(
+            db,
+            "enquiry-assignment-customer@example.com",
+            CUSTOMER,
+        )
+
+tests\test_enquiry_api.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64963B50>
+email = 'enquiry-assignment-customer@example.com', role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'customer' is missing.
+E       assert None is not None
+
+tests\test_enquiry_api.py:41: AssertionError
+_________________ test_enquiry_cannot_be_assigned_to_customer _________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B07150>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65ABBCC0>
+
+    def test_enquiry_cannot_be_assigned_to_customer(
+        db,
+        make_client,
+    ):
+>       customer = create_test_user(
+            db,
+            "enquiry-invalid-assignment-customer@example.com",
+            CUSTOMER,
+        )
+
+tests\test_enquiry_api.py:298: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B07150>
+email = 'enquiry-invalid-assignment-customer@example.com'
+role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'customer' is missing.
+E       assert None is not None
+
+tests\test_enquiry_api.py:41: AssertionError
+___________________ test_closed_enquiry_rejects_new_replies ___________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B05850>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65AB92D0>
+
+    def test_closed_enquiry_rejects_new_replies(db, make_client):
+>       customer = create_test_user(
+            db,
+            "enquiry-closed-customer@example.com",
+            CUSTOMER,
+        )
+
+tests\test_enquiry_api.py:332: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B05850>
+email = 'enquiry-closed-customer@example.com', role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'customer' is missing.
+E       assert None is not None
+
+tests\test_enquiry_api.py:41: AssertionError
+___________________ test_invalid_enquiry_status_is_rejected ___________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B04F50>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65AB9430>
+
+    def test_invalid_enquiry_status_is_rejected(db, make_client):
+>       customer = create_test_user(
+            db,
+            "enquiry-invalid-status-customer@example.com",
+            CUSTOMER,
+        )
+
+tests\test_enquiry_api.py:368: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B04F50>
+email = 'enquiry-invalid-status-customer@example.com', role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'customer' is missing.
+E       assert None is not None
+
+tests\test_enquiry_api.py:41: AssertionError
+_____________ test_reservation_uses_fifo_across_inventory_batches _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B04850>
+customer = <app.models.user.User object at 0x000001EC65B04A50>
+product = <app.models.product.Product object at 0x000001EC6447FCB0>
+
+    def test_reservation_uses_fifo_across_inventory_batches(
+        db,
+        customer,
+        product,
+    ):
+        now = datetime.now(timezone.utc)
+    
+        first_batch = InventoryBatch(
+            product_id=product.id,
+            quantity_received=2,
+            quantity_remaining=2,
+            unit_cost=Decimal("40.00"),
+            received_at=now - timedelta(days=2),
+        )
+    
+        second_batch = InventoryBatch(
+            product_id=product.id,
+            quantity_received=5,
+            quantity_remaining=5,
+            unit_cost=Decimal("50.00"),
+            received_at=now - timedelta(days=1),
+        )
+    
+        db.add_all([first_batch, second_batch])
+        db.flush()
+    
+>       order = create_test_order(
+            db,
+            customer,
+            product,
+            quantity=4,
+        )
+
+tests\test_inventory_reservation_service.py:203: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_inventory_reservation_service.py:150: in create_test_order
+    return create_order(
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'items': [{'product_id': 1, 'quantity': 4}], 'delivery_quote_id': 1}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+___________________ test_reservation_creation_is_idempotent ___________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B58150>
+customer = <app.models.user.User object at 0x000001EC65B58250>
+product = <app.models.product.Product object at 0x000001EC649911D0>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC64990050>
+
+    def test_reservation_creation_is_idempotent(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+>       order = create_test_order(
+            db,
+            customer,
+            product,
+            quantity=3,
+        )
+
+tests\test_inventory_reservation_service.py:236: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_inventory_reservation_service.py:150: in create_test_order
+    return create_order(
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'items': [{'product_id': 2, 'quantity': 3}], 'delivery_quote_id': 2}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+________________ test_expired_reservation_expires_unpaid_order ________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B58C50>
+customer = <app.models.user.User object at 0x000001EC649AB200>
+product = <app.models.product.Product object at 0x000001EC64990A50>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC64978510>
+
+    def test_expired_reservation_expires_unpaid_order(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+>       order = create_test_order(
+            db,
+            customer,
+            product,
+            quantity=2,
+        )
+
+tests\test_inventory_reservation_service.py:273: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_inventory_reservation_service.py:150: in create_test_order
+    return create_order(
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'items': [{'product_id': 3, 'quantity': 2}], 'delivery_quote_id': 3}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+_______________________ test_paid_order_is_not_expired ________________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B59650>
+customer = <app.models.user.User object at 0x000001EC649ABE30>
+product = <app.models.product.Product object at 0x000001EC6497B100>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC649783E0>
+
+    def test_paid_order_is_not_expired(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+>       order = create_test_order(
+            db,
+            customer,
+            product,
+            quantity=2,
+        )
+
+tests\test_inventory_reservation_service.py:312: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_inventory_reservation_service.py:150: in create_test_order
+    return create_order(
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'items': [{'product_id': 4, 'quantity': 2}], 'delivery_quote_id': 4}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+____________ test_non_pending_order_cannot_create_new_reservations ____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B07550>
+customer = <app.models.user.User object at 0x000001EC659E92B0>
+product = <app.models.product.Product object at 0x000001EC643DC640>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC64921B50>
+
+    def test_non_pending_order_cannot_create_new_reservations(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+>       order = create_test_order(
+            db,
+            customer,
+            product,
+            quantity=2,
+        )
+
+tests\test_inventory_reservation_service.py:349: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\test_inventory_reservation_service.py:150: in create_test_order
+    return create_order(
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'items': [{'product_id': 5, 'quantity': 2}], 'delivery_quote_id': 5}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+___________ test_create_order_reserves_stock_and_calculates_totals ____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64401550>
+customer = <app.models.user.User object at 0x000001EC65BA04B0>
+product = <app.models.product.Product object at 0x000001EC64963D50>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC65B96DD0>
+
+    def test_create_order_reserves_stock_and_calculates_totals(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+        quote = create_test_delivery_quote(db, customer)
+    
+>       order = create_order(
+            db,
+            customer.id,
+            {
+                "delivery_quote_id": quote.id,
+                "items": [
+                    {
+                        "product_id": product.id,
+                        "quantity": 2,
+                    }
+                ],
+            },
+        )
+
+tests\test_order_service.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 6, 'items': [{'product_id': 10, 'quantity': 2}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+_______________ test_approved_engineer_receives_engineer_price ________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B58950>
+customer = <app.models.user.User object at 0x000001EC65BA0130>
+product = <app.models.product.Product object at 0x000001EC64939A90>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC603E1850>
+
+    def test_approved_engineer_receives_engineer_price(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+        assign_engineer_role(db, customer)
+    
+        quote = create_test_delivery_quote(db, customer)
+    
+>       order = create_order(
+            db,
+            customer.id,
+            {
+                "delivery_quote_id": quote.id,
+                "items": [
+                    {
+                        "product_id": product.id,
+                        "quantity": 2,
+                    }
+                ],
+            },
+        )
+
+tests\test_order_service.py:262: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 7, 'items': [{'product_id': 11, 'quantity': 2}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+___________ test_pending_engineer_applicant_receives_regular_price ____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B58050>
+product = <app.models.product.Product object at 0x000001EC6493BA70>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC65A319D0>
+
+    def test_pending_engineer_applicant_receives_regular_price(
+        db,
+        product,
+        inventory_batch,
+    ):
+        unique_id = uuid.uuid4().hex
+    
+        applicant = User(
+            email=f"pending-engineer-{unique_id}@example.com",
+            password_hash="test-password-hash",
+            first_name="Pending",
+            last_name="Engineer",
+            is_active=True,
+        )
+        db.add(applicant)
+        db.flush()
+    
+        application = EngineerApplication(
+            user_id=applicant.id,
+            full_name="Pending Engineer",
+            email=applicant.email,
+            phone="+2348000000000",
+            business_name="Pending Repair Business",
+            business_location="Ilorin, Kwara State",
+            repair_experience="Three years of phone repair experience",
+            selfie_path="private_uploads/test-selfie.jpg",
+            status="pending",
+        )
+        db.add(application)
+        db.flush()
+    
+        engineer_role = db.query(Role).join(
+            UserRole,
+            UserRole.role_id == Role.id,
+        ).filter(
+            UserRole.user_id == applicant.id,
+            Role.name == ENGINEER,
+        ).first()
+    
+        assert engineer_role is None
+    
+        quote = create_test_delivery_quote(db, applicant)
+    
+>       order = create_order(
+            db,
+            applicant.id,
+            {
+                "delivery_quote_id": quote.id,
+                "items": [
+                    {
+                        "product_id": product.id,
+                        "quantity": 2,
+                    }
+                ],
+            },
+        )
+
+tests\test_order_service.py:332: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 8, 'items': [{'product_id': 12, 'quantity': 2}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+___________ test_create_order_rejects_insufficient_available_stock ____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B5A150>
+customer = <app.models.user.User object at 0x000001EC65BA9EF0>
+product = <app.models.product.Product object at 0x000001EC65BAA350>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC65A2CF70>
+
+    def test_create_order_rejects_insufficient_available_stock(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+        quote = create_test_delivery_quote(db, customer)
+    
+        with pytest.raises(
+            ValueError,
+            match="Insufficient available stock",
+        ):
+>           create_order(
+                db,
+                customer.id,
+                {
+                    "delivery_quote_id": quote.id,
+                    "items": [
+                        {
+                            "product_id": product.id,
+                            "quantity": 11,
+                        }
+                    ],
+                },
+            )
+
+tests\test_order_service.py:370: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 9, 'items': [{'product_id': 13, 'quantity': 11}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+_______ test_cancel_order_releases_reservation_without_deducting_stock ________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B5AB50>
+customer = <app.models.user.User object at 0x000001EC65CAD9B0>
+product = <app.models.product.Product object at 0x000001EC65CAE0B0>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC6499C890>
+
+    def test_cancel_order_releases_reservation_without_deducting_stock(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+        quote = create_test_delivery_quote(db, customer)
+    
+>       order = create_order(
+            db,
+            customer.id,
+            {
+                "delivery_quote_id": quote.id,
+                "items": [
+                    {
+                        "product_id": product.id,
+                        "quantity": 3,
+                    }
+                ],
+            },
+        )
+
+tests\test_order_service.py:412: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 10, 'items': [{'product_id': 14, 'quantity': 3}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+_____________ test_customer_cannot_cancel_another_customers_order _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC64963D50>
+customer = <app.models.user.User object at 0x000001EC63D27310>
+product = <app.models.product.Product object at 0x000001EC65B96DD0>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC65BB9130>
+
+    def test_customer_cannot_cancel_another_customers_order(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+        quote = create_test_delivery_quote(db, customer)
+    
+>       order = create_order(
+            db,
+            customer.id,
+            {
+                "delivery_quote_id": quote.id,
+                "items": [
+                    {
+                        "product_id": product.id,
+                        "quantity": 2,
+                    }
+                ],
+            },
+        )
+
+tests\test_order_service.py:453: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 11, 'items': [{'product_id': 15, 'quantity': 2}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+__________________ test_order_queries_return_expected_orders __________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B07650>
+customer = <app.models.user.User object at 0x000001EC65BAA430>
+product = <app.models.product.Product object at 0x000001EC603E1850>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC65BB8F50>
+
+    def test_order_queries_return_expected_orders(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+        quote = create_test_delivery_quote(db, customer)
+    
+>       order = create_order(
+            db,
+            customer.id,
+            {
+                "delivery_quote_id": quote.id,
+                "items": [
+                    {
+                        "product_id": product.id,
+                        "quantity": 1,
+                    }
+                ],
+            },
+        )
+
+tests\test_order_service.py:505: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 12, 'items': [{'product_id': 16, 'quantity': 1}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+__________ test_customer_cannot_use_another_customers_delivery_quote __________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B59F50>
+customer = <app.models.user.User object at 0x000001EC65BA8F30>
+product = <app.models.product.Product object at 0x000001EC65A319D0>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC65BB9090>
+
+    def test_customer_cannot_use_another_customers_delivery_quote(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+        other_customer = User(
+            email=f"other-quote-{uuid.uuid4().hex}@example.com",
+            password_hash="test-password-hash",
+            first_name="Other",
+            last_name="Customer",
+            is_active=True,
+        )
+        db.add(other_customer)
+        db.flush()
+    
+        quote = create_test_delivery_quote(db, other_customer)
+    
+        with pytest.raises(ValueError, match="Delivery quote not found"):
+>           create_order(
+                db,
+                customer.id,
+                {
+                    "delivery_quote_id": quote.id,
+                    "items": [
+                        {
+                            "product_id": product.id,
+                            "quantity": 1,
+                        }
+                    ],
+                },
+            )
+
+tests\test_order_service.py:558: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 13, 'items': [{'product_id': 17, 'quantity': 1}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+____________________ test_delivery_quote_cannot_be_reused _____________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B58450>
+customer = <app.models.user.User object at 0x000001EC65BA0670>
+product = <app.models.product.Product object at 0x000001EC65A316D0>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC65BB9770>
+
+    def test_delivery_quote_cannot_be_reused(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+        quote = create_test_delivery_quote(db, customer)
+    
+        payload = {
+            "delivery_quote_id": quote.id,
+            "items": [
+                {
+                    "product_id": product.id,
+                    "quantity": 2,
+                }
+            ],
+        }
+    
+>       first_order = create_order(
+            db,
+            customer.id,
+            payload,
+        )
+
+tests\test_order_service.py:600: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 14, 'items': [{'product_id': 18, 'quantity': 2}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+_______________ test_expired_delivery_quote_cannot_create_order _______________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65B59B50>
+customer = <app.models.user.User object at 0x000001EC65BA0210>
+product = <app.models.product.Product object at 0x000001EC65A31C10>
+inventory_batch = <app.models.inventory_batch.InventoryBatch object at 0x000001EC65BB9270>
+
+    def test_expired_delivery_quote_cannot_create_order(
+        db,
+        customer,
+        product,
+        inventory_batch,
+    ):
+        quote = create_test_delivery_quote(db, customer)
+    
+        quote.expires_at = (
+            datetime.now(timezone.utc) - timedelta(minutes=5)
+        )
+        db.flush()
+    
+        with pytest.raises(
+            ValueError,
+            match="delivery quote has expired",
+        ):
+>           create_order(
+                db,
+                customer.id,
+                {
+                    "delivery_quote_id": quote.id,
+                    "items": [
+                        {
+                            "product_id": product.id,
+                            "quantity": 1,
+                        }
+                    ],
+                },
+            )
+
+tests\test_order_service.py:650: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+app\services\order_service.py:333: in create_order
+    idempotency_key = _get_value(data, "idempotency_key")
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+item = {'delivery_quote_id': 15, 'items': [{'product_id': 19, 'quantity': 1}]}
+key = 'idempotency_key'
+
+    def _get_value(item, key: str):
+        """Read a field from either a dictionary or an object."""
+        if isinstance(item, dict):
+>           return item[key]
+                   ^^^^^^^^^
+E           KeyError: 'idempotency_key'
+
+app\services\order_service.py:32: KeyError
+__________________ test_store_image_upload_accepts_valid_png __________________
+
+tmp_path = WindowsPath('C:/Users/IBY TECH SOLUTION/AppData/Local/Temp/pytest-of-IBY TECH SOLUTION/pytest-76/test_store_image_upload_accept0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001EC64978E90>
+
+    @pytest.mark.asyncio
+    async def test_store_image_upload_accepts_valid_png(tmp_path, monkeypatch):
+        import app.services.private_file_storage as storage
+    
+        monkeypatch.setattr(storage, "PRIVATE_UPLOAD_ROOT", tmp_path)
+    
+        upload = UploadFile(
+            filename="original-name.png",
+            file=BytesIO(make_test_image()),
+            headers={"content-type": "image/png"},
+        )
+    
+        saved_path = await store_image_upload(upload, "test-images")
+    
+>       assert saved_path.endswith(".png")
+E       AssertionError: assert False
+E        +  where False = <built-in method endswith of str object at 0x000001EC65D9A490>('.png')
+E        +    where <built-in method endswith of str object at 0x000001EC65D9A490> = 'test-images/2a93ca2646934509b5097795b1dfb565.webp'.endswith
+
+tests\test_private_file_storage.py:37: AssertionError
+________________ test_store_evidence_upload_accepts_valid_png _________________
+
+tmp_path = WindowsPath('C:/Users/IBY TECH SOLUTION/AppData/Local/Temp/pytest-of-IBY TECH SOLUTION/pytest-76/test_store_evidence_upload_acc0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001EC65D8A450>
+
+    @pytest.mark.asyncio
+    async def test_store_evidence_upload_accepts_valid_png(tmp_path, monkeypatch):
+        import app.services.private_file_storage as storage
+    
+        monkeypatch.setattr(storage, "PRIVATE_UPLOAD_ROOT", tmp_path)
+    
+        upload = UploadFile(
+            filename="repair-proof.png",
+            file=BytesIO(make_test_image()),
+            headers={"content-type": "image/png"},
+        )
+    
+        result = await store_evidence_upload(upload, "test-evidence")
+    
+        assert result.evidence_type == "image"
+>       assert result.content_type == "image/png"
+E       AssertionError: assert 'image/webp' == 'image/png'
+E         
+E         - image/png
+E         + image/webp
+
+tests\test_private_file_storage.py:76: AssertionError
+___________________ test_customer_cannot_see_engineer_price ___________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8AF50>
+
+    def test_customer_cannot_see_engineer_price(db):
+>       user = create_user(db, CUSTOMER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:136: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8AF50>
+role_name = 'customer'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+________________ test_approved_engineer_can_see_engineer_price ________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8A750>
+
+    def test_approved_engineer_can_see_engineer_price(db):
+>       user = create_user(db, ENGINEER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:154: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8A750>
+role_name = 'engineer'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+_____________ test_unapproved_engineer_cannot_see_engineer_price ______________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8B850>
+
+    def test_unapproved_engineer_cannot_see_engineer_price(db):
+>       user = create_user(db, ENGINEER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:173: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8B850>
+role_name = 'engineer'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+________________________ test_staff_can_create_product ________________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04350>
+
+    def test_staff_can_create_product(db):
+>       user = create_user(db, STAFF)
+               ^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:191: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04350>
+role_name = 'staff'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+_____________________ test_customer_cannot_create_product _____________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04D50>
+
+    def test_customer_cannot_create_product(db):
+>       user = create_user(db, CUSTOMER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:212: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04D50>
+role_name = 'customer'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+_________________ test_customer_cannot_list_inactive_products _________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E05750>
+
+    def test_customer_cannot_list_inactive_products(db):
+>       user = create_user(db, CUSTOMER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:230: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E05750>
+role_name = 'customer'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+____________ test_approved_engineer_cannot_list_inactive_products _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E06150>
+
+    def test_approved_engineer_cannot_list_inactive_products(db):
+>       user = create_user(db, ENGINEER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:243: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E06150>
+role_name = 'engineer'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+___________________ test_manager_can_list_inactive_products ___________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8BA50>
+
+    def test_manager_can_list_inactive_products(db):
+>       user = create_user(db, MANAGER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:257: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8BA50>
+role_name = 'manager'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+______________ test_customer_cannot_view_inactive_product_detail ______________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8A650>
+
+    def test_customer_cannot_view_inactive_product_detail(db):
+>       user = create_user(db, CUSTOMER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:276: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8A650>
+role_name = 'customer'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+_________ test_approved_engineer_cannot_view_inactive_product_detail __________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8B250>
+
+    def test_approved_engineer_cannot_view_inactive_product_detail(db):
+>       user = create_user(db, ENGINEER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:289: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65D8B250>
+role_name = 'engineer'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+_____________________ test_manager_can_reactivate_product _____________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65C5C150>
+
+    def test_manager_can_reactivate_product(db):
+>       user = create_user(db, MANAGER)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_product_api.py:303: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65C5C150>
+role_name = 'manager'
+
+    def create_user(db, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_product_api.py:52: AssertionError
+______________________ test_staff_cannot_access_reports _______________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E06650>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65E35640>
+
+    def test_staff_cannot_access_reports(db, make_client):
+>       staff = create_test_user(
+            db,
+            "staff-reports-denied@example.com",
+            STAFF,
+        )
+
+tests\test_reports_api.py:194: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E06650>
+email = 'staff-reports-denied@example.com', role_name = 'staff'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_reports_api.py:63: AssertionError
+_____________________ test_customer_cannot_access_reports _____________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04B50>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65E34F60>
+
+    def test_customer_cannot_access_reports(db, make_client):
+>       customer = create_test_user(
+            db,
+            "customer-reports-denied@example.com",
+            CUSTOMER,
+        )
+
+tests\test_reports_api.py:211: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04B50>
+email = 'customer-reports-denied@example.com', role_name = 'customer'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_reports_api.py:63: AssertionError
+_____________________ test_manager_can_access_all_reports _____________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04150>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65E35850>
+
+    def test_manager_can_access_all_reports(db, make_client):
+>       manager = create_test_user(
+            db,
+            "manager-reports-access@example.com",
+            MANAGER,
+        )
+
+tests\test_reports_api.py:224: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04150>
+email = 'manager-reports-access@example.com', role_name = 'manager'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_reports_api.py:63: AssertionError
+____________ test_order_report_counts_orders_and_payment_statuses _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E06A50>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65E35900>
+
+    def test_order_report_counts_orders_and_payment_statuses(
+        db,
+        make_client,
+    ):
+>       manager = create_test_user(
+            db,
+            "manager-order-report@example.com",
+            MANAGER,
+        )
+
+tests\test_reports_api.py:248: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E06A50>
+email = 'manager-order-report@example.com', role_name = 'manager'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_reports_api.py:63: AssertionError
+________________________ test_order_report_date_filter ________________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E07450>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65E35C70>
+
+    def test_order_report_date_filter(db, make_client):
+>       manager = create_test_user(
+            db,
+            "manager-order-date@example.com",
+            MANAGER,
+        )
+
+tests\test_reports_api.py:301: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E07450>
+email = 'manager-order-date@example.com', role_name = 'manager'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_reports_api.py:63: AssertionError
+________________ test_order_report_rejects_invalid_date_range _________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E07E50>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65E35FE0>
+
+    def test_order_report_rejects_invalid_date_range(
+        db,
+        make_client,
+    ):
+>       manager = create_test_user(
+            db,
+            "manager-invalid-date@example.com",
+            MANAGER,
+        )
+
+tests\test_reports_api.py:359: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E07E50>
+email = 'manager-invalid-date@example.com', role_name = 'manager'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_reports_api.py:63: AssertionError
+____________ test_inventory_report_calculates_active_reservations _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65EC8950>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65E36350>
+
+    def test_inventory_report_calculates_active_reservations(
+        db,
+        make_client,
+    ):
+>       manager = create_test_user(
+            db,
+            "manager-inventory-report@example.com",
+            MANAGER,
+        )
+
+tests\test_reports_api.py:385: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65EC8950>
+email = 'manager-inventory-report@example.com', role_name = 'manager'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_reports_api.py:63: AssertionError
+____________ test_finance_report_separates_paid_and_unpaid_orders _____________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65EC9350>
+make_client = <function make_client.<locals>.create_client at 0x000001EC65E366C0>
+
+    def test_finance_report_separates_paid_and_unpaid_orders(
+        db,
+        make_client,
+    ):
+>       manager = create_test_user(
+            db,
+            "manager-finance-report@example.com",
+            MANAGER,
+        )
+
+tests\test_reports_api.py:513: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65EC9350>
+email = 'manager-finance-report@example.com', role_name = 'manager'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None
+E       assert None is not None
+
+tests\test_reports_api.py:63: AssertionError
+_______________ test_staff_cannot_deactivate_their_own_account ________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04C50>
+
+    def test_staff_cannot_deactivate_their_own_account(db):
+>       user = create_test_user(
+            db,
+            "self-deactivate-test@example.com",
+            STAFF,
+        )
+
+tests\test_staff_service.py:82: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04C50>
+email = 'self-deactivate-test@example.com', role_name = 'staff'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'staff' is missing.
+E       assert None is not None
+
+tests\test_staff_service.py:44: AssertionError
+___________________ test_staff_cannot_change_their_own_role ___________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E07150>
+
+    def test_staff_cannot_change_their_own_role(db):
+>       user = create_test_user(
+            db,
+            "self-role-test@example.com",
+            STAFF,
+        )
+
+tests\test_staff_service.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E07150>
+email = 'self-role-test@example.com', role_name = 'staff'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'staff' is missing.
+E       assert None is not None
+
+tests\test_staff_service.py:44: AssertionError
+_______________ test_role_update_leaves_exactly_one_staff_role ________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04550>
+
+    def test_role_update_leaves_exactly_one_staff_role(db):
+>       manager = create_test_user(
+            db,
+            "role-actor-test@example.com",
+            SUPER_ADMIN,
+        )
+
+tests\test_staff_service.py:124: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04550>
+email = 'role-actor-test@example.com', role_name = 'super_admin'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'super_admin' is missing.
+E       assert None is not None
+
+tests\test_staff_service.py:44: AssertionError
+___________________ test_duplicate_staff_email_is_rejected ____________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04F50>
+
+    def test_duplicate_staff_email_is_rejected(db):
+        from app.schemas.staff import StaffCreate
+        from app.services.staff_service import create_staff
+    
+>       existing = create_test_user(
+            db,
+            "duplicate-staff-test@example.com",
+            STAFF,
+        )
+
+tests\test_staff_service.py:162: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E04F50>
+email = 'duplicate-staff-test@example.com', role_name = 'staff'
+
+    def create_test_user(db, email, role_name):
+        role = db.scalar(
+            select(Role).where(Role.name == role_name)
+        )
+>       assert role is not None, f"Role '{role_name}' is missing."
+E       AssertionError: Role 'staff' is missing.
+E       assert None is not None
+
+tests\test_staff_service.py:44: AssertionError
+________________ test_super_admin_can_view_dashboard_overview _________________
+
+db = <sqlalchemy.orm.session.Session object at 0x000001EC65E05C50>
+
+    def test_super_admin_can_view_dashboard_overview(db):
+        super_admin = create_test_user(
+            db,
+            "dashboard-super-admin-test@example.com",
+            SUPER_ADMIN,
+        )
+    
+        with make_client(db, super_admin) as client:
+            response = client.get("/super-admin/dashboard/overview")
+    
+        assert response.status_code == 200
+        payload = response.json()
+    
+>       assert set(payload) == {
+            "users",
+            "orders",
+            "products",
+            "engineer_applications",
+            "enquiries",
+        }
+E       AssertionError: assert {'analytics_s...ventory', ...} == {'engineer_ap...cts', 'users'}
+E         
+E         Extra items in the left set:
+E         'analytics_summary'
+E         'inventory'
+E         'finance_summary'
+E         'repair_requests'
+E         'contact_messages'
+E         Use -v to get more diff
+
+tests\test_super_admin_dashboard.py:85: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\IBY TECH SOLUTION\Desktop\Documents\tem-tech-backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_customer_api.py::test_customer_cannot_view_customer_list - ...
+FAILED tests/test_customer_api.py::test_staff_can_view_customer_list - assert...
+FAILED tests/test_customer_api.py::test_customer_search_by_email - assert Non...
+FAILED tests/test_customer_api.py::test_staff_can_view_customer_profile - ass...
+FAILED tests/test_customer_api.py::test_non_customer_profile_returns_404 - as...
+FAILED tests/test_customer_api.py::test_staff_cannot_update_customer - assert...
+FAILED tests/test_customer_api.py::test_manager_can_update_customer - assert ...
+FAILED tests/test_customer_api.py::test_manager_can_deactivate_customer - ass...
+FAILED tests/test_customer_api.py::test_customer_order_history_returns_list
+FAILED tests/test_customer_api.py::test_customer_statistics_endpoint - assert...
+FAILED tests/test_enquiry_api.py::test_customer_can_create_and_view_own_enquiry
+FAILED tests/test_enquiry_api.py::test_customer_cannot_view_another_customers_enquiry
+FAILED tests/test_enquiry_api.py::test_customer_cannot_access_staff_enquiry_list
+FAILED tests/test_enquiry_api.py::test_customer_can_reply_and_reopen_waiting_enquiry
+FAILED tests/test_enquiry_api.py::test_staff_can_view_and_reply_to_enquiries
+FAILED tests/test_enquiry_api.py::test_staff_can_assign_enquiry_to_authorized_staff
+FAILED tests/test_enquiry_api.py::test_enquiry_cannot_be_assigned_to_customer
+FAILED tests/test_enquiry_api.py::test_closed_enquiry_rejects_new_replies - A...
+FAILED tests/test_enquiry_api.py::test_invalid_enquiry_status_is_rejected - A...
+FAILED tests/test_inventory_reservation_service.py::test_reservation_uses_fifo_across_inventory_batches
+FAILED tests/test_inventory_reservation_service.py::test_reservation_creation_is_idempotent
+FAILED tests/test_inventory_reservation_service.py::test_expired_reservation_expires_unpaid_order
+FAILED tests/test_inventory_reservation_service.py::test_paid_order_is_not_expired
+FAILED tests/test_inventory_reservation_service.py::test_non_pending_order_cannot_create_new_reservations
+FAILED tests/test_order_service.py::test_create_order_reserves_stock_and_calculates_totals
+FAILED tests/test_order_service.py::test_approved_engineer_receives_engineer_price
+FAILED tests/test_order_service.py::test_pending_engineer_applicant_receives_regular_price
+FAILED tests/test_order_service.py::test_create_order_rejects_insufficient_available_stock
+FAILED tests/test_order_service.py::test_cancel_order_releases_reservation_without_deducting_stock
+FAILED tests/test_order_service.py::test_customer_cannot_cancel_another_customers_order
+FAILED tests/test_order_service.py::test_order_queries_return_expected_orders
+FAILED tests/test_order_service.py::test_customer_cannot_use_another_customers_delivery_quote
+FAILED tests/test_order_service.py::test_delivery_quote_cannot_be_reused - Ke...
+FAILED tests/test_order_service.py::test_expired_delivery_quote_cannot_create_order
+FAILED tests/test_private_file_storage.py::test_store_image_upload_accepts_valid_png
+FAILED tests/test_private_file_storage.py::test_store_evidence_upload_accepts_valid_png
+FAILED tests/test_product_api.py::test_customer_cannot_see_engineer_price - a...
+FAILED tests/test_product_api.py::test_approved_engineer_can_see_engineer_price
+FAILED tests/test_product_api.py::test_unapproved_engineer_cannot_see_engineer_price
+FAILED tests/test_product_api.py::test_staff_can_create_product - assert None...
+FAILED tests/test_product_api.py::test_customer_cannot_create_product - asser...
+FAILED tests/test_product_api.py::test_customer_cannot_list_inactive_products
+FAILED tests/test_product_api.py::test_approved_engineer_cannot_list_inactive_products
+FAILED tests/test_product_api.py::test_manager_can_list_inactive_products - a...
+FAILED tests/test_product_api.py::test_customer_cannot_view_inactive_product_detail
+FAILED tests/test_product_api.py::test_approved_engineer_cannot_view_inactive_product_detail
+FAILED tests/test_product_api.py::test_manager_can_reactivate_product - asser...
+FAILED tests/test_reports_api.py::test_staff_cannot_access_reports - assert N...
+FAILED tests/test_reports_api.py::test_customer_cannot_access_reports - asser...
+FAILED tests/test_reports_api.py::test_manager_can_access_all_reports - asser...
+FAILED tests/test_reports_api.py::test_order_report_counts_orders_and_payment_statuses
+FAILED tests/test_reports_api.py::test_order_report_date_filter - assert None...
+FAILED tests/test_reports_api.py::test_order_report_rejects_invalid_date_range
+FAILED tests/test_reports_api.py::test_inventory_report_calculates_active_reservations
+FAILED tests/test_reports_api.py::test_finance_report_separates_paid_and_unpaid_orders
+FAILED tests/test_staff_service.py::test_staff_cannot_deactivate_their_own_account
+FAILED tests/test_staff_service.py::test_staff_cannot_change_their_own_role
+FAILED tests/test_staff_service.py::test_role_update_leaves_exactly_one_staff_role
+FAILED tests/test_staff_service.py::test_duplicate_staff_email_is_rejected - ...
+FAILED tests/test_super_admin_dashboard.py::test_super_admin_can_view_dashboard_overview
+ERROR tests/test_permission_api.py::test_customer_can_access_products - Asser...
+ERROR tests/test_permission_api.py::test_customer_cannot_access_finance - Ass...
+ERROR tests/test_permissions.py::test_customer_can_view_products - AssertionE...
+ERROR tests/test_permissions.py::test_customer_cannot_view_finances - Asserti...
+ERROR tests/test_permissions.py::test_customer_permissions_are_returned_as_a_set
+ERROR tests/test_permissions.py::test_unknown_permission_is_denied - Assertio...
+60 failed, 76 passed, 1 warning, 6 errors in 15.33s

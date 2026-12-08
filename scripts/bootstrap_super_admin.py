@@ -22,7 +22,6 @@ from app.models.system_setting import SystemSetting
 from app.models.user import User
 from app.services.security import hash_password
 
-
 BOOTSTRAP_KEY = "initial_super_admin_bootstrap_completed"
 
 
@@ -201,7 +200,7 @@ if __name__ == "__main__":
         )
         sys.exit(1)
 
-    except Exception:
+    except Exception:  # noqa: BLE001 - report unexpected setup failures safely
         print(
             "\nSETUP NOT COMPLETED: An unexpected error occurred. "
             "No partial account creation was committed."

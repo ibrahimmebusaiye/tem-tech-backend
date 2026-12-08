@@ -1,14 +1,13 @@
 
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.email_verification import EmailVerification
 from app.models.user import User
-
 
 CODE_EXPIRY_MINUTES = 5
 MAX_VERIFICATION_ATTEMPTS = 5
@@ -25,7 +24,7 @@ def create_verification_code(
 ) -> str:
     """Create a six-digit code without committing the transaction."""
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     code = f"{secrets.randbelow(1_000_000):06d}"
 
     try:
@@ -65,7 +64,7 @@ def verify_email_code(
 ) -> bool:
     """Verify a code, enforce expiry and attempts, and mark the user verified."""
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     try:
         verification = db.scalar(

@@ -1,6 +1,6 @@
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -8,17 +8,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.session import engine
-from app.models.delivery import DispatchLocation, DeliveryQuote
+from app.models.delivery import DeliveryQuote, DispatchLocation
 from app.models.inventory_batch import InventoryBatch
 from app.models.inventory_reservation import InventoryReservation
-from app.models.order import Order, OrderItem
+from app.models.order import OrderItem
 from app.models.product import Product
 from app.models.user import User
-from app.services.order_service import create_order
 from app.services.inventory_reservation_service import (
     expire_due_reservations,
     reserve_inventory_for_order_item,
 )
+from app.services.order_service import create_order
 
 
 @pytest.fixture
@@ -111,7 +111,7 @@ def create_test_delivery_quote(db, customer):
     db.add(location)
     db.flush()
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     quote = DeliveryQuote(
         quote_number=f"TQ-{uuid.uuid4().hex[:12].upper()}",
@@ -179,7 +179,7 @@ def test_reservation_uses_fifo_across_inventory_batches(
     customer,
     product,
 ):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     first_batch = InventoryBatch(
         product_id=product.id,
@@ -279,7 +279,7 @@ def test_expired_reservation_expires_unpaid_order(
 
     reservation = get_order_reservations(db, order.id)[0]
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     reservation.expires_at = now - timedelta(minutes=1)
     db.flush()
@@ -318,7 +318,7 @@ def test_paid_order_is_not_expired(
 
     reservation = get_order_reservations(db, order.id)[0]
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     # Simulate payment verification winning a race with expiry.
     order.payment_status = "paid"

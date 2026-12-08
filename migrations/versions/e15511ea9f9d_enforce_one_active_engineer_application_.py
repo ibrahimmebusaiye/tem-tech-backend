@@ -8,7 +8,6 @@ Revises: 18b8772f9aad
 from alembic import op
 from sqlalchemy import text
 
-
 revision = "e15511ea9f9d"
 down_revision = "18b8772f9aad"
 branch_labels = None

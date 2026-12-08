@@ -21,6 +21,10 @@ class UserSession(Base):
             "user_id",
             "expires_at",
         ),
+        Index(
+            "ix_user_sessions_refresh_expiry",
+            "refresh_expires_at",
+        ),
     )
 
     id: Mapped[int] = mapped_column(
@@ -55,6 +59,33 @@ class UserSession(Base):
     expires_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
+    )
+
+    refresh_token_hash: Mapped[str | None] = mapped_column(
+        String(64),
+        unique=True,
+        nullable=True,
+    )
+
+    previous_refresh_token_hash: Mapped[str | None] = mapped_column(
+        String(64),
+        unique=True,
+        nullable=True,
+    )
+
+    refresh_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    mfa_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    last_seen_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
     )
 
     revoked_at: Mapped[datetime | None] = mapped_column(

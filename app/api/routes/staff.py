@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.permissions import require_permission
 from app.core.permissions import (
+    STAFF_MANAGE,
     STAFF_VIEW,
-    PRIVILEGED_ACCOUNT_MANAGE,
 )
 from app.database.session import get_db
 from app.models.user import User
@@ -15,7 +15,6 @@ from app.schemas.staff import (
     StaffResponse,
     StaffUpdate,
 )
-from app.services.email_delivery_service import EmailDeliveryError
 from app.services.staff_service import (
     activate_staff_invitation,
     create_staff,
@@ -24,16 +23,17 @@ from app.services.staff_service import (
     update_staff,
 )
 
-
 router = APIRouter(prefix="/staff", tags=["Staff Management"])
 
 
 @router.get("", response_model=list[StaffResponse])
 def get_staff_list(
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     current_user: User = Depends(require_permission(STAFF_VIEW)),
     db: Session = Depends(get_db),
 ):
-    return list_staff(db)
+    return list_staff(db, skip=skip, limit=limit)
 
 
 @router.get("/{user_id}", response_model=StaffResponse)
@@ -61,7 +61,7 @@ def get_staff_member(
 def create_staff_member(
     payload: StaffCreate,
     current_user: User = Depends(
-        require_permission(PRIVILEGED_ACCOUNT_MANAGE)
+        require_permission(STAFF_MANAGE)
     ),
     db: Session = Depends(get_db),
 ):
@@ -72,17 +72,18 @@ def create_staff_member(
             invited_by_user_id=current_user.id,
         )
 
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
+
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(exc),
         ) from exc
 
-    except EmailDeliveryError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Unable to deliver the staff invitation email.",
-        ) from exc
 
 
 @router.post(
@@ -123,7 +124,7 @@ def update_staff_member(
     user_id: int,
     payload: StaffUpdate,
     current_user: User = Depends(
-        require_permission(PRIVILEGED_ACCOUNT_MANAGE)
+        require_permission(STAFF_MANAGE)
     ),
     db: Session = Depends(get_db),
 ):
@@ -134,6 +135,12 @@ def update_staff_member(
             payload,
             acting_user_id=current_user.id,
         )
+
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=str(exc),
+        ) from exc
 
     except ValueError as exc:
         raise HTTPException(

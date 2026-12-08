@@ -1,5 +1,5 @@
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -9,7 +9,7 @@ from app.models.inventory_reservation import InventoryReservation
 from app.models.order import Order, OrderItem
 from app.models.product import Product
 from app.models.system_setting import SystemSetting
-
+from app.services.audit_service import record_audit_event
 
 RESERVATION_SETTING_KEY = "inventory_reservation_minutes"
 
@@ -17,12 +17,12 @@ RESERVATION_SETTING_KEY = "inventory_reservation_minutes"
 def _get_utc_now(now: datetime | None = None) -> datetime:
     """Return a timezone-aware UTC timestamp."""
     if now is None:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
     if now.tzinfo is None:
-        return now.replace(tzinfo=timezone.utc)
+        return now.replace(tzinfo=UTC)
 
-    return now.astimezone(timezone.utc)
+    return now.astimezone(UTC)
 
 
 def get_reservation_duration_minutes(db: Session) -> int:
@@ -53,6 +53,45 @@ def get_reservation_duration_minutes(db: Session) -> int:
 
     return minutes
 
+
+
+def update_reservation_duration_minutes(
+    db: Session,
+    minutes: int,
+    actor_user_id: int,
+) -> int:
+    if minutes <= 0 or minutes > 1440:
+        raise ValueError("Reservation duration must be between 1 and 1440 minutes.")
+
+    setting = db.scalar(
+        select(SystemSetting)
+        .where(SystemSetting.key == RESERVATION_SETTING_KEY)
+        .with_for_update()
+    )
+    if setting is None:
+        raise RuntimeError("The inventory reservation setting has not been configured.")
+
+    previous_value = setting.value
+    setting.value = str(minutes)
+    setting.updated_by_id = actor_user_id
+
+    try:
+        record_audit_event(
+            db,
+            actor_user_id=actor_user_id,
+            action="system_setting.inventory_reservation_duration_updated",
+            entity_type="system_setting",
+            entity_id=RESERVATION_SETTING_KEY,
+            details={
+                "previous_minutes": previous_value,
+                "new_minutes": minutes,
+            },
+        )
+        db.commit()
+        return minutes
+    except Exception:
+        db.rollback()
+        raise
 
 def _get_reserved_quantities(
     db: Session,
@@ -88,39 +127,36 @@ def get_available_stock(
     product_id: int,
     now: datetime | None = None,
 ) -> int:
-    """Return physical stock less all unexpired active reservations."""
-
+    """Return physical stock less active reservations using bounded aggregates."""
     current_time = _get_utc_now(now)
-
-    batches = db.scalars(
-        select(InventoryBatch)
+    physical = db.scalar(
+        select(func.coalesce(func.sum(InventoryBatch.quantity_remaining), 0))
         .where(InventoryBatch.product_id == product_id)
-        .order_by(
-            InventoryBatch.received_at,
-            InventoryBatch.id,
+    ) or 0
+    reserved = db.scalar(
+        select(func.coalesce(func.sum(InventoryReservation.quantity), 0))
+        .join(InventoryBatch, InventoryBatch.id == InventoryReservation.inventory_batch_id)
+        .where(
+            InventoryBatch.product_id == product_id,
+            InventoryReservation.status == "active",
+            InventoryReservation.expires_at > current_time,
         )
-    ).all()
-
-    reserved = _get_reserved_quantities(
-        db,
-        [batch.id for batch in batches],
-        current_time,
+    ) or 0
+    invalid_batch = db.scalar(
+        select(InventoryBatch.id)
+        .join(InventoryReservation, InventoryReservation.inventory_batch_id == InventoryBatch.id)
+        .where(
+            InventoryBatch.product_id == product_id,
+            InventoryReservation.status == "active",
+            InventoryReservation.expires_at > current_time,
+        )
+        .group_by(InventoryBatch.id, InventoryBatch.quantity_remaining)
+        .having(func.sum(InventoryReservation.quantity) > InventoryBatch.quantity_remaining)
+        .limit(1)
     )
-
-    available = 0
-
-    for batch in batches:
-        reserved_quantity = reserved.get(batch.id, 0)
-
-        if reserved_quantity > batch.quantity_remaining:
-            raise RuntimeError(
-                f"Reservations exceed physical stock for batch {batch.id}."
-            )
-
-        available += batch.quantity_remaining - reserved_quantity
-
-    return available
-
+    if invalid_batch is not None:
+        raise RuntimeError(f"Reservations exceed physical stock for batch {invalid_batch}.")
+    return max(0, int(physical) - int(reserved))
 
 def reserve_inventory_for_order_item(
     db: Session,
@@ -459,6 +495,15 @@ def expire_due_reservations(
         )
 
         order.status = "expired"
+        record_audit_event(
+            db,
+            actor_user_id=None,
+            actor_role="system",
+            action="order.reservation_expired",
+            entity_type="order",
+            entity_id=order.id,
+            details={"expired_reservation_count": due_count},
+        )
 
     db.flush()
 

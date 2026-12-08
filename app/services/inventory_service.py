@@ -1,6 +1,6 @@
 
-from datetime import datetime, timezone
-from decimal import Decimal
+from datetime import UTC, datetime
+from uuid import uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -9,12 +9,15 @@ from app.models.inventory_batch import InventoryBatch
 from app.models.inventory_reservation import InventoryReservation
 from app.models.product import Product
 from app.schemas.inventory import InventoryReceive
+from app.services.audit_service import record_audit_event
+from app.services.inventory_reservation_service import get_available_stock
 
 
 def receive_inventory(
     db: Session,
     product_id: int,
     data: InventoryReceive,
+    actor_user_id: int | None = None,
 ) -> InventoryBatch | None:
     product = db.scalar(
         select(Product)
@@ -36,6 +39,28 @@ def receive_inventory(
 
     try:
         db.add(batch)
+        db.flush()
+        from app.models.inventory_movement import InventoryMovement
+        db.add(InventoryMovement(
+            product_id=product_id, inventory_batch_id=batch.id,
+            actor_user_id=actor_user_id, movement_type="receipt",
+            quantity_delta=data.quantity, unit_cost=data.unit_cost,
+            reference=data.reference, note="Stock receipt",
+        ))
+        if actor_user_id is not None:
+            record_audit_event(
+                db,
+                actor_user_id=actor_user_id,
+                action="inventory.stock_received",
+                entity_type="inventory_batch",
+                entity_id=batch.id,
+                details={
+                    "product_id": product_id,
+                    "quantity_received": data.quantity,
+                    "unit_cost": str(data.unit_cost),
+                    "reference": data.reference,
+                },
+            )
         db.commit()
         db.refresh(batch)
         return batch
@@ -47,142 +72,17 @@ def receive_inventory(
 def list_inventory_batches(
     db: Session,
     product_id: int,
+    offset: int = 0,
+    limit: int = 50,
 ) -> list[InventoryBatch]:
     statement = (
         select(InventoryBatch)
         .where(InventoryBatch.product_id == product_id)
         .order_by(InventoryBatch.received_at, InventoryBatch.id)
+        .offset(offset)
+        .limit(limit)
     )
     return db.scalars(statement).all()
-
-
-def deduct_inventory_fifo(
-    db: Session,
-    product_id: int,
-    quantity: int,
-    sale_type: str = "customer",
-) -> dict | None:
-    """
-    Deduct inventory using FIFO while protecting active online reservations.
-
-    The product lock serializes this operation with online reservations.
-    """
-
-    if quantity <= 0:
-        raise ValueError("Quantity must be greater than zero.")
-
-    product = db.scalar(
-        select(Product)
-        .where(Product.id == product_id)
-        .with_for_update()
-    )
-
-    if product is None:
-        return None
-
-    if sale_type not in {"customer", "engineer"}:
-        raise ValueError("Sale type must be 'customer' or 'engineer'.")
-
-    batches = db.scalars(
-        select(InventoryBatch)
-        .where(
-            InventoryBatch.product_id == product_id,
-            InventoryBatch.quantity_remaining > 0,
-        )
-        .order_by(
-            InventoryBatch.received_at,
-            InventoryBatch.id,
-        )
-        .with_for_update()
-    ).all()
-
-    batch_ids = [batch.id for batch in batches]
-    now = datetime.now(timezone.utc)
-
-    reserved_rows = []
-
-    if batch_ids:
-        reserved_rows = db.execute(
-            select(
-                InventoryReservation.inventory_batch_id,
-                func.sum(InventoryReservation.quantity),
-            )
-            .where(
-                InventoryReservation.inventory_batch_id.in_(batch_ids),
-                InventoryReservation.status == "active",
-                InventoryReservation.expires_at > now,
-            )
-            .group_by(InventoryReservation.inventory_batch_id)
-        ).all()
-
-    reserved_by_batch = {
-        batch_id: int(reserved_quantity)
-        for batch_id, reserved_quantity in reserved_rows
-    }
-
-    available_by_batch = {}
-
-    for batch in batches:
-        reserved_quantity = reserved_by_batch.get(batch.id, 0)
-
-        if reserved_quantity > batch.quantity_remaining:
-            raise RuntimeError(
-                f"Reservations exceed physical stock for batch {batch.id}."
-            )
-
-        available_by_batch[batch.id] = (
-            batch.quantity_remaining - reserved_quantity
-        )
-
-    available = sum(available_by_batch.values())
-
-    if available < quantity:
-        raise ValueError(
-            f"Insufficient stock after active reservations. "
-            f"Available: {available}, requested: {quantity}."
-        )
-
-    remaining_to_deduct = quantity
-    total_cost = Decimal("0.00")
-
-    for batch in batches:
-        if remaining_to_deduct == 0:
-            break
-
-        batch_available = available_by_batch[batch.id]
-
-        if batch_available <= 0:
-            continue
-
-        deducted = min(batch_available, remaining_to_deduct)
-
-        batch.quantity_remaining -= deducted
-        total_cost += batch.unit_cost * deducted
-        remaining_to_deduct -= deducted
-
-    selling_price = (
-        product.engineer_price
-        if sale_type == "engineer"
-        else product.price
-    )
-
-    revenue = selling_price * quantity
-    gross_profit = revenue - total_cost
-
-    try:
-        db.commit()
-
-        return {
-            "product_id": product_id,
-            "quantity_sold": quantity,
-            "cost_of_goods_sold": total_cost,
-            "selling_price": selling_price,
-            "revenue": revenue,
-            "gross_profit": gross_profit,
-        }
-    except Exception:
-        db.rollback()
-        raise
 
 
 def get_inventory_summary(
@@ -194,17 +94,17 @@ def get_inventory_summary(
     if product is None:
         return None
 
-    batches = list_inventory_batches(db, product_id)
-
-    total_received = sum(
-        batch.quantity_received for batch in batches
-    )
-
-    quantity_remaining = sum(
-        batch.quantity_remaining for batch in batches
-    )
-
-    quantity_sold = total_received - quantity_remaining
+    totals = db.execute(
+        select(
+            func.coalesce(func.sum(InventoryBatch.quantity_received), 0),
+            func.coalesce(func.sum(InventoryBatch.quantity_remaining), 0),
+        ).where(InventoryBatch.product_id == product_id)
+    ).one()
+    total_received = int(totals[0] or 0)
+    quantity_remaining = int(totals[1] or 0)
+    quantity_deducted = total_received - quantity_remaining
+    quantity_available = get_available_stock(db, product_id)
+    quantity_reserved = quantity_remaining - quantity_available
 
     return {
         "product_id": product.id,
@@ -212,5 +112,81 @@ def get_inventory_summary(
         "sku": product.sku,
         "total_quantity_received": total_received,
         "quantity_remaining": quantity_remaining,
-        "quantity_sold": quantity_sold,
+        "quantity_reserved": quantity_reserved,
+        "quantity_available": quantity_available,
+        "quantity_deducted": quantity_deducted,
+        "low_stock_threshold": product.low_stock_threshold,
+        "is_low_stock": quantity_available <= product.low_stock_threshold,
     }
+
+
+def adjust_inventory_fifo(
+    db: Session,
+    product_id: int,
+    quantity: int,
+    reason: str,
+    actor_user_id: int,
+) -> dict | None:
+    """Write off stock FIFO without creating revenue or a fake sales record."""
+    from app.models.inventory_movement import InventoryMovement
+
+    if quantity <= 0:
+        raise ValueError("Adjustment quantity must be greater than zero.")
+    if len(reason.strip()) < 10:
+        raise ValueError("A stock adjustment reason of at least 10 characters is required.")
+    adjustment_reference = f"ADJ-{uuid4().hex[:12].upper()}"
+    product = db.scalar(select(Product).where(Product.id == product_id).with_for_update())
+    if product is None:
+        return None
+    batches = db.scalars(
+        select(InventoryBatch).where(
+            InventoryBatch.product_id == product_id,
+            InventoryBatch.quantity_remaining > 0,
+        ).order_by(InventoryBatch.received_at, InventoryBatch.id).with_for_update()
+    ).all()
+    now = datetime.now(UTC)
+    batch_ids = [batch.id for batch in batches]
+    reserved_rows = db.execute(
+        select(InventoryReservation.inventory_batch_id, func.coalesce(func.sum(InventoryReservation.quantity), 0))
+        .where(InventoryReservation.inventory_batch_id.in_(batch_ids), InventoryReservation.status == "active", InventoryReservation.expires_at > now)
+        .group_by(InventoryReservation.inventory_batch_id)
+    ).all() if batch_ids else []
+    reserved = {batch_id: int(amount) for batch_id, amount in reserved_rows}
+    available = {batch.id: batch.quantity_remaining - reserved.get(batch.id, 0) for batch in batches}
+    if any(value < 0 for value in available.values()):
+        raise RuntimeError("Active reservations exceed physical stock.")
+    total_available = sum(available.values())
+    if total_available < quantity:
+        raise ValueError(f"Insufficient unreserved stock. Available: {total_available}.")
+
+    remaining = quantity
+    for batch in batches:
+        if remaining <= 0:
+            break
+        take = min(available[batch.id], remaining)
+        if take <= 0:
+            continue
+        batch.quantity_remaining -= take
+        db.add(InventoryMovement(
+            product_id=product_id,
+            inventory_batch_id=batch.id,
+            actor_user_id=actor_user_id,
+            movement_type="adjustment",
+            quantity_delta=-take,
+            unit_cost=batch.unit_cost,
+            reference=adjustment_reference,
+            note=reason.strip(),
+        ))
+        remaining -= take
+    record_audit_event(db, actor_user_id=actor_user_id, action="inventory.stock_adjusted", entity_type="product", entity_id=product_id, details={"quantity": quantity, "reason": reason.strip()})
+    db.commit()
+    return {"product_id": product_id, "quantity_adjusted": quantity, "reason": reason.strip()}
+
+
+def list_inventory_movements(db: Session, product_id: int, offset: int = 0, limit: int = 50):
+    from app.models.inventory_movement import InventoryMovement
+    return db.scalars(
+        select(InventoryMovement).where(InventoryMovement.product_id == product_id)
+        .order_by(InventoryMovement.created_at.desc(), InventoryMovement.id.desc())
+        .offset(offset).limit(limit)
+    ).all()

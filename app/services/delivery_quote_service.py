@@ -1,6 +1,5 @@
-
-from datetime import datetime, timedelta, timezone
-from decimal import Decimal, ROUND_HALF_UP
+from datetime import UTC, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
 from sqlalchemy import func, select, update
@@ -17,7 +16,7 @@ from app.schemas.delivery import (
     DeliveryQuoteCreate,
     ManualDeliveryQuoteSet,
 )
-
+from app.services.delivery_service import resolve_delivery_zone
 
 CENT = Decimal("0.01")
 
@@ -32,65 +31,21 @@ def _clean(value: str | None) -> str | None:
     return value.strip()
 
 
+
 def _find_delivery_zone(
     db: Session,
     data: DeliveryQuoteCreate,
 ) -> DeliveryZone:
-
-    statement = select(DeliveryZone).where(
-        DeliveryZone.is_active.is_(True),
-        DeliveryZone.delivery_method == data.delivery_method,
-        func.lower(func.trim(DeliveryZone.country))
-        == data.country.strip().lower(),
-        func.lower(func.trim(DeliveryZone.state))
-        == data.state.strip().lower(),
-        func.lower(func.trim(DeliveryZone.city))
-        == data.city.strip().lower(),
+    """Use the same authoritative location resolver as availability."""
+    return resolve_delivery_zone(
+        db,
+        country=data.country,
+        state=data.state,
+        lga=data.lga,
+        city=data.city,
+        area=data.area,
     )
 
-    zones = db.scalars(statement).all()
-
-    matching = []
-
-    for zone in zones:
-        if zone.lga:
-            if not data.lga:
-                continue
-            if zone.lga.strip().lower() != data.lga.strip().lower():
-                continue
-
-        if zone.area:
-            if not data.area:
-                continue
-            if zone.area.strip().lower() != data.area.strip().lower():
-                continue
-
-        specificity = int(zone.lga is not None) + int(
-            zone.area is not None
-        )
-
-        matching.append((specificity, zone))
-
-    if not matching:
-        raise ValueError(
-            "Delivery is not currently available for this destination."
-        )
-
-    highest_specificity = max(item[0] for item in matching)
-
-    best_matches = [
-        zone
-        for specificity, zone in matching
-        if specificity == highest_specificity
-    ]
-
-    if len(best_matches) != 1:
-        raise ValueError(
-            "The destination matches multiple delivery zones. "
-            "Please contact TEM-TECH for assistance."
-        )
-
-    return best_matches[0]
 
 
 def _get_dispatch_location(
@@ -118,6 +73,9 @@ def _get_pickup_point(
     db: Session,
     pickup_point_id: int,
     zone_id: int,
+    lga: str,
+    state: str,
+    country: str,
 ) -> PickupPoint:
 
     pickup_point = db.scalar(
@@ -126,12 +84,19 @@ def _get_pickup_point(
             PickupPoint.delivery_zone_id == zone_id,
             PickupPoint.is_approved.is_(True),
             PickupPoint.is_active.is_(True),
+            func.lower(func.trim(PickupPoint.lga))
+            == lga.strip().lower(),
+            func.lower(func.trim(PickupPoint.state))
+            == state.strip().lower(),
+            func.lower(func.trim(PickupPoint.country))
+            == country.strip().lower(),
         )
     )
 
     if pickup_point is None:
         raise ValueError(
-            "The selected pickup point is unavailable or not approved."
+            "The selected pickup point is unavailable "
+            "or does not belong to the selected LGA."
         )
 
     return pickup_point
@@ -182,6 +147,7 @@ def _calculate_delivery_fee(
     raise ValueError("Unsupported delivery pricing method.")
 
 
+
 def create_delivery_quote(
     db: Session,
     customer_id: int,
@@ -193,41 +159,64 @@ def create_delivery_quote(
     if customer_id <= 0:
         raise ValueError("Invalid customer.")
 
-    if (
-        data.delivery_method == "home_delivery"
-        and data.pickup_point_id is not None
-    ):
-        raise ValueError(
-            "A pickup point cannot be selected for home delivery."
-        )
-
-    if (
-        data.delivery_method == "park_to_park"
-        and data.pickup_point_id is None
-    ):
-        raise ValueError(
-            "Please select an approved pickup point."
-        )
-
+    # Resolve the destination first.
+    # The backend delivery zone determines the delivery method.
+    # Never trust the method supplied by the frontend.
     zone = _find_delivery_zone(db, data)
 
-    if zone.delivery_method == "park_to_park":
+    # Validate the delivery method and pickup point using
+    # the method configured in the matched delivery zone.
+    
+    if zone.delivery_method == "home_delivery":
+
+        if data.pickup_point_id is not None:
+            raise ValueError(
+                "A pickup point cannot be selected for home delivery."
+            )
+
+        address_line = (data.address_line or "").strip()
+
+        if not address_line:
+            raise ValueError(
+                "A street address is required for home delivery."
+            )
+
+        pickup_point = None
+
+    elif zone.delivery_method == "park_to_park":
+
+        if data.pickup_point_id is None:
+            raise ValueError(
+                "Please select an approved pickup point."
+            )
+
         pickup_point = _get_pickup_point(
             db,
             data.pickup_point_id,
             zone.id,
+            data.lga,
+            data.state,
+            data.country,
         )
-    else:
-        pickup_point = None
 
+        address_line = "Park-to-park delivery"
+
+    else:
+        raise ValueError(
+            "The selected delivery zone has an unsupported delivery method."
+        )
+
+
+    # Get the active default dispatch location.
     dispatch_location = _get_dispatch_location(db)
 
+    # Calculate the delivery fee using backend zone configuration.
     delivery_fee, status = _calculate_delivery_fee(
         zone,
         verified_route_distance_km,
     )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     quote = DeliveryQuote(
         quote_number=f"TQ-{uuid4().hex[:12].upper()}",
@@ -250,6 +239,7 @@ def create_delivery_quote(
         pickup_point_city=pickup_point.city if pickup_point else None,
         pickup_point_state=pickup_point.state if pickup_point else None,
 
+        # Save the delivery method from the backend zone.
         delivery_method=zone.delivery_method,
         pricing_method=zone.default_pricing_method,
         status=status,
@@ -257,7 +247,7 @@ def create_delivery_quote(
         recipient_name=data.recipient_name.strip(),
         recipient_phone=data.recipient_phone.strip(),
 
-        address_line=data.address_line.strip(),
+        address_line=address_line,
         area=_clean(data.area),
         city=data.city.strip(),
         lga=_clean(data.lga),
@@ -285,6 +275,7 @@ def create_delivery_quote(
         db.add(quote)
         db.commit()
         db.refresh(quote)
+
         return quote
 
     except IntegrityError as exc:
@@ -296,6 +287,7 @@ def create_delivery_quote(
     except Exception:
         db.rollback()
         raise
+
 
 
 def set_manual_delivery_quote(
@@ -319,7 +311,7 @@ def set_manual_delivery_quote(
             "Only quotations awaiting manual review can be priced."
         )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     quote.delivery_fee = _money(data.delivery_fee)
     quote.pricing_method = "manual_quote"
@@ -360,7 +352,7 @@ def get_customer_delivery_quote(
     if quote is None:
         raise ValueError("Delivery quote not found.")
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     if (
         quote.status == "quoted"
@@ -380,7 +372,7 @@ def get_customer_delivery_quote(
 
 
 def expire_delivery_quotes(db: Session) -> int:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     result = db.execute(
         update(DeliveryQuote)

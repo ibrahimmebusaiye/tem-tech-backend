@@ -1,26 +1,26 @@
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from sqlalchemy.orm import Session
 
 from app.core.roles import ENGINEER
-from app.models.delivery import DispatchLocation, DeliveryQuote
-from app.models.user import User
-from app.models.product import Product
+from app.models.delivery import DeliveryQuote, DispatchLocation
+from app.models.engineer_application import EngineerApplication
 from app.models.inventory_batch import InventoryBatch
 from app.models.inventory_reservation import InventoryReservation
 from app.models.order import Order, OrderItem
+from app.models.product import Product
 from app.models.role import Role, UserRole
-from app.models.engineer_application import EngineerApplication
+from app.models.user import User
 from app.services.order_service import (
-    create_order,
     cancel_order,
+    create_order,
     get_order,
-    list_customer_orders,
     list_all_orders,
+    list_customer_orders,
 )
 
 
@@ -120,7 +120,7 @@ def create_test_delivery_quote(
     db.add(location)
     db.flush()
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     quote = DeliveryQuote(
         quote_number=f"TQ-{uuid.uuid4().hex[:12].upper()}",
@@ -256,6 +256,21 @@ def test_approved_engineer_receives_engineer_price(
     inventory_batch,
 ):
     assign_engineer_role(db, customer)
+
+    approved_application = EngineerApplication(
+        user_id=customer.id,
+        full_name="Order Customer",
+        email=customer.email,
+        phone="+2348000000000",
+        business_name="Approved Repair Business",
+        business_location="Ilorin, Kwara State",
+        repair_experience="Five years of phone repair experience",
+        selfie_path="private_uploads/test-selfie.jpg",
+        status="approved",
+    )
+
+    db.add(approved_application)
+    db.flush()
 
     quote = create_test_delivery_quote(db, customer)
 
@@ -639,7 +654,7 @@ def test_expired_delivery_quote_cannot_create_order(
     quote = create_test_delivery_quote(db, customer)
 
     quote.expires_at = (
-        datetime.now(timezone.utc) - timedelta(minutes=5)
+        datetime.now(UTC) - timedelta(minutes=5)
     )
     db.flush()
 

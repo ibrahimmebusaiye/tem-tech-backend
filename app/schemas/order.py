@@ -6,13 +6,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class OrderItemCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     product_id: int = Field(gt=0)
-    quantity: int = Field(gt=0)
+    quantity: int = Field(gt=0, le=1000)
 
 
 class OrderCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     delivery_quote_id: int = Field(gt=0)
-    items: list[OrderItemCreate] = Field(min_length=1)
+    items: list[OrderItemCreate] = Field(min_length=1, max_length=50)
+    idempotency_key: str | None = Field(default=None, min_length=16, max_length=100, pattern=r"^[A-Za-z0-9._:-]+$")
 
 
 class OrderItemResponse(BaseModel):
@@ -24,9 +29,6 @@ class OrderItemResponse(BaseModel):
     sku: str
     quantity: int
     unit_price: Decimal
-    revenue: Decimal
-    cost_of_goods_sold: Decimal
-    gross_profit: Decimal
 
 
 class OrderDeliveryResponse(BaseModel):
@@ -72,11 +74,14 @@ class OrderResponse(BaseModel):
     status: str
     payment_status: str
 
-    revenue: Decimal
     total_amount: Decimal
-    cost_of_goods_sold: Decimal
-    gross_profit: Decimal
 
     created_at: datetime
     items: list[OrderItemResponse]
     delivery: OrderDeliveryResponse | None = None
+
+
+class OrderStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: str = Field(pattern=r"^(processing|ready_for_dispatch|dispatched|delivered)$")
+    note: str | None = Field(default=None, max_length=1000)

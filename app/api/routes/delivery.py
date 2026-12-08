@@ -1,58 +1,180 @@
-
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.permissions import require_permission
+from app.core.config import settings
 from app.core.permissions import (
-    DELIVERY_VIEW,
-    DELIVERY_MANAGE,
     DELIVERY_APPROVE,
+    DELIVERY_MANAGE,
+    DELIVERY_VIEW,
+    DELIVERY_VIEW_ALL,
 )
 from app.database.session import get_db
 from app.models.user import User
-
 from app.schemas.delivery import (
-    DispatchLocationCreate,
-    DispatchLocationResponse,
-    DeliveryZoneCreate,
-    DeliveryZoneUpdate,
-    DeliveryZoneResponse,
-    PickupPointCreate,
-    PickupPointUpdate,
-    PickupPointApproval,
-    PickupPointResponse,
+    CustomerDeliveryQuoteResponse,
     DeliveryQuoteCreate,
     DeliveryQuoteResponse,
-    CustomerDeliveryQuoteResponse,
+    DeliveryZoneCreate,
+    DeliveryZoneResponse,
+    DeliveryZoneUpdate,
+    DispatchLocationCreate,
+    DispatchLocationResponse,
     ManualDeliveryQuoteSet,
+    PickupPointApproval,
+    PickupPointCreate,
+    PickupPointResponse,
+    DeliveryCityCreate,
+    DeliveryCityResponse,
+    DeliveryCityUpdate,
+    PickupPointUpdate,
+    DeliveryAvailabilityRequest,
+    DeliveryAvailabilityResponse,
 )
-
-from app.services.delivery_service import (
-    list_dispatch_locations,
-    create_dispatch_location,
-    list_delivery_zones,
-    get_delivery_zone,
-    create_delivery_zone,
-    update_delivery_zone,
-    list_pickup_points,
-    get_available_pickup_points,
-    create_pickup_point,
-    update_pickup_point,
-    approve_pickup_point,
+from app.schemas.delivery_tracking import (
+    DeliveryTrackingEventCreate,
+    DeliveryTrackingResponse,
 )
-
 from app.services.delivery_quote_service import (
     create_delivery_quote,
     get_customer_delivery_quote,
-    set_manual_delivery_quote,
     list_pending_manual_delivery_quotes,
+    set_manual_delivery_quote,
 )
-
+from app.services.delivery_service import (
+    approve_pickup_point,
+    create_delivery_zone,
+    create_dispatch_location,
+    create_pickup_point,
+    get_available_pickup_points,
+    get_delivery_availability,
+    get_nearest_pickup_points,
+    get_delivery_zone,
+    list_delivery_zones,
+    list_dispatch_locations,
+    list_pickup_points,
+    update_delivery_zone,
+    update_pickup_point,
+    create_delivery_city,
+    list_delivery_cities,
+    list_delivery_lgas,
+    update_delivery_city,
+)
+from app.services.delivery_tracking_service import (
+    add_delivery_tracking_event,
+    get_order_tracking,
+    get_public_tracking,
+)
+from app.services.permission_service import user_has_permission
 
 router = APIRouter(
     prefix="/delivery",
     tags=["Delivery"],
 )
+
+
+# ============================================================
+# DELIVERY CITIES
+# ============================================================
+
+@router.get("/locations/cities")
+def get_delivery_cities(
+    state: str | None = None,
+    lga: str | None = None,
+    db: Session = Depends(get_db),
+):
+    return list_delivery_cities(
+        db,
+        state=state,
+        lga=lga,
+    )
+
+@router.get("/locations/lgas", response_model=list[str])
+def get_delivery_lgas(
+    state: str,
+    db: Session = Depends(get_db),
+):
+    return list_delivery_lgas(
+        db=db,
+        state=state,
+    )
+
+
+@router.get(
+    "/admin/locations/cities",
+    response_model=list[DeliveryCityResponse],
+)
+def get_admin_delivery_cities(
+    state: str | None = None,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    """
+    Admin list of all cities, including inactive cities.
+    """
+    return list_delivery_cities(
+        db=db,
+        state=state,
+        include_inactive=True,
+    )
+
+
+@router.post(
+    "/admin/locations/cities",
+    response_model=DeliveryCityResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_delivery_city_endpoint(
+    payload: DeliveryCityCreate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        return create_delivery_city(db, payload)
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+
+@router.patch(
+    "/admin/locations/cities/{city_id}",
+    response_model=DeliveryCityResponse,
+)
+def update_delivery_city_endpoint(
+    city_id: int,
+    payload: DeliveryCityUpdate,
+    current_user: User = Depends(
+        require_permission(DELIVERY_MANAGE)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        city = update_delivery_city(
+            db=db,
+            city_id=city_id,
+            data=payload,
+        )
+
+        if city is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Delivery city not found.",
+            )
+
+        return city
+
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
 
 
 # ============================================================
@@ -206,6 +328,41 @@ def update_delivery_zone_endpoint(
         )
 
     return zone
+
+
+# ============================================================
+# CUSTOMER DELIVERY AVAILABILITY
+# ============================================================
+
+@router.post(
+    "/availability",
+    response_model=DeliveryAvailabilityResponse,
+)
+def check_delivery_availability(
+    payload: DeliveryAvailabilityRequest,
+    current_user: User = Depends(require_permission(DELIVERY_VIEW)),
+    db: Session = Depends(get_db),
+):
+    try:
+        return get_delivery_availability(
+            db=db,
+            country=payload.country,
+            state=payload.state,
+            lga=payload.lga,
+            city=payload.city,
+            area=payload.area,
+        )
+    except ValueError as exc:
+        message = str(exc)
+        error_status = (
+            status.HTTP_409_CONFLICT
+            if "multiple active delivery zones" in message
+            else status.HTTP_404_NOT_FOUND
+        )
+        raise HTTPException(
+            status_code=error_status,
+            detail=message,
+        ) from exc
 
 
 # ============================================================
@@ -370,6 +527,35 @@ def approve_or_reject_pickup_point_endpoint(
 
     return pickup_point
 
+@router.get(
+    "/pickup-points/nearest",
+    response_model=list[PickupPointResponse],
+)
+def get_nearest_pickup_points_endpoint(
+    zone_id: int,
+    state: str,
+    city: str,
+    lga: str | None = None,
+    current_user: User = Depends(
+        require_permission(DELIVERY_VIEW)
+    ),
+    db: Session = Depends(get_db),
+):
+    try:
+        return get_nearest_pickup_points(
+            db=db,
+            zone_id=zone_id,
+            state=state,
+            city=city,
+            lga=lga,
+            limit=3,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
 
 # ============================================================
 # CUSTOMER DELIVERY QUOTATIONS
@@ -484,3 +670,47 @@ def set_manual_delivery_price_endpoint(
             status_code=error_status,
             detail=message,
         ) from exc
+
+
+@router.get("/tracking/{tracking_reference}", response_model=DeliveryTrackingResponse)
+async def public_delivery_tracking(tracking_reference: str, request: Request, db: Session = Depends(get_db)):
+    redis_client = getattr(request.app.state, "redis", None)
+    if redis_client is not None:
+        ip = request.client.host if request.client else "unknown"
+        try:
+            key = f"temtech:tracking-rate:{ip}"
+            count = await redis_client.incr(key)
+            if count == 1:
+                await redis_client.expire(key, 60)
+            if count > 60:
+                raise HTTPException(status_code=429, detail="Too many tracking lookups. Please try again later.")
+        except HTTPException:
+            raise
+        except Exception as exc:
+            if settings.AUTH_RATE_LIMIT_FAIL_CLOSED:
+                raise HTTPException(status_code=503, detail="Tracking is temporarily unavailable.") from exc
+    if len(tracking_reference) < 19 or len(tracking_reference) > 60:
+        raise HTTPException(status_code=404, detail="Tracking reference not found.")
+    result = get_public_tracking(db, tracking_reference)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Tracking reference not found.")
+    return result
+
+
+@router.get("/orders/{order_id}/tracking", response_model=DeliveryTrackingResponse)
+def order_delivery_tracking(order_id: int, current_user: User = Depends(require_permission(DELIVERY_VIEW)), db: Session = Depends(get_db)):
+    can_view_all = user_has_permission(db, current_user.id, DELIVERY_VIEW_ALL)
+    result = get_order_tracking(db, order_id, current_user.id, can_view_all)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Delivery tracking not found.")
+    return result
+
+
+@router.post("/orders/{order_id}/tracking-events", response_model=DeliveryTrackingResponse)
+def create_delivery_tracking_event(order_id: int, payload: DeliveryTrackingEventCreate, current_user: User = Depends(require_permission(DELIVERY_MANAGE)), db: Session = Depends(get_db)):
+    try:
+        return add_delivery_tracking_event(db, order_id, current_user.id, payload)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
